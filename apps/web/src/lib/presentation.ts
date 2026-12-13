@@ -96,44 +96,50 @@ export function presentEmergencyStatus(
   }
 }
 
-export function presentAmbulanceStatus(status: AmbulanceStatus): { label: string; tone: BadgeTone } {
+export function presentAmbulanceStatus(
+  status: AmbulanceStatus,
+  dict?: TranslationDictionary,
+): { label: string; tone: BadgeTone } {
   switch (status) {
     case AmbulanceStatus.AVAILABLE:
-      return { label: 'Available', tone: 'success' };
+      return { label: dict?.ambAvailable ?? 'Available', tone: 'success' };
     case AmbulanceStatus.OFFLINE:
-      return { label: 'Offline', tone: 'neutral' };
+      return { label: dict?.ambOffline ?? 'Offline', tone: 'neutral' };
     case AmbulanceStatus.RESERVED:
-      return { label: 'Offer Pending', tone: 'warning' };
+      return { label: dict?.ambReserved ?? 'Offer Pending', tone: 'warning' };
     case AmbulanceStatus.ASSIGNED:
     case AmbulanceStatus.EN_ROUTE_TO_PATIENT:
     case AmbulanceStatus.AT_PICKUP:
-      return { label: 'En Route / Pickup', tone: 'primary' };
+      return { label: dict?.ambEnRoutePickup ?? 'En Route / Pickup', tone: 'primary' };
     case AmbulanceStatus.TRANSPORTING:
-      return { label: 'Transporting Patient', tone: 'healthcare' };
+      return { label: dict?.ambTransporting ?? 'Transporting Patient', tone: 'healthcare' };
     case AmbulanceStatus.AT_HOSPITAL:
     case AmbulanceStatus.HANDOVER_PENDING:
-      return { label: 'At Hospital', tone: 'healthcare' };
+      return { label: dict?.ambAtHospital ?? 'At Hospital', tone: 'healthcare' };
     case AmbulanceStatus.OUT_OF_SERVICE:
-      return { label: 'Out of Service', tone: 'emergency' };
+      return { label: dict?.ambOutOfService ?? 'Out of Service', tone: 'emergency' };
   }
 }
 
-export function presentReservationStatus(status: HospitalReservationStatus): {
+export function presentReservationStatus(
+  status: HospitalReservationStatus,
+  dict?: TranslationDictionary,
+): {
   label: string;
   tone: BadgeTone;
 } {
   switch (status) {
     case HospitalReservationStatus.PENDING_ACKNOWLEDGMENT:
-      return { label: 'Awaiting Confirmation', tone: 'warning' };
+      return { label: dict?.resPending ?? 'Awaiting Confirmation', tone: 'warning' };
     case HospitalReservationStatus.CONFIRMED:
-      return { label: 'Confirmed', tone: 'success' };
+      return { label: dict?.resConfirmed ?? 'Confirmed', tone: 'success' };
     case HospitalReservationStatus.REJECTED:
     case HospitalReservationStatus.EXPIRED:
-      return { label: 'Declined / Expired', tone: 'emergency' };
+      return { label: dict?.resDeclinedExpired ?? 'Declined / Expired', tone: 'emergency' };
     case HospitalReservationStatus.RELEASED:
-      return { label: 'Released', tone: 'neutral' };
+      return { label: dict?.resReleased ?? 'Released', tone: 'neutral' };
     case HospitalReservationStatus.CONSUMED:
-      return { label: 'Admitted / Consumed', tone: 'healthcare' };
+      return { label: dict?.resConsumed ?? 'Admitted / Consumed', tone: 'healthcare' };
   }
 }
 

@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/status-indicators';
 import { useToast } from '@/components/ui/toast';
 import { ApiClientError, apiFetch } from '@/lib/api';
+import { useTranslation } from '@/lib/i18n';
 import { presentEmergencyStatus, presentReservationStatus } from '@/lib/presentation';
 import { useRealtimeSocket } from '@/lib/socket';
 import { useAuthStore } from '@/store/auth-store';
@@ -37,6 +38,7 @@ const KNOWN_FACILITIES = ['ED', 'ICU', 'TRAUMA', 'CT_SCAN', 'CARDIAC_CATH', 'MAT
 export default function HospitalStaffPage() {
   const queryClient = useQueryClient();
   const { pushToast } = useToast();
+  const { dict } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const accessToken = useAuthStore((s) => s.accessToken);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -199,7 +201,7 @@ export default function HospitalStaffPage() {
     const secLeft = res
       ? Math.max(0, Math.ceil((new Date(res.expiresAt).getTime() - nowMs) / 1000))
       : 0;
-    const statusPres = presentEmergencyStatus(emg.status);
+    const statusPres = presentEmergencyStatus(emg.status, dict);
 
     return (
       <article
@@ -212,14 +214,14 @@ export default function HospitalStaffPage() {
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <EmergencyTypeChip category={emg.emergencyType} />
+            <EmergencyTypeChip category={emg.emergencyType} dict={dict} />
             <span className="font-mono text-ink-muted">#{emg.id.slice(0, 8)}</span>
             <StatusBadge label={statusPres.label} tone={statusPres.tone} />
           </div>
 
           {res && (
             <div className="flex items-center gap-2">
-              <StatusBadge {...presentReservationStatus(res.status)} />
+              <StatusBadge {...presentReservationStatus(res.status, dict)} />
               {urgent && (
                 <span className="inline-flex items-center gap-1 rounded bg-brand-emergencySoft px-2 py-0.5 font-bold text-brand-emergency">
                   <Clock className="h-3 w-3" aria-hidden="true" />
@@ -266,7 +268,7 @@ export default function HospitalStaffPage() {
                   })
                 }
               >
-                Accept Reservation
+                {dict.hospitalAcceptResBtn}
               </Button>
               <Button
                 variant="danger"
@@ -279,7 +281,7 @@ export default function HospitalStaffPage() {
                   })
                 }
               >
-                Reject Reservation
+                {dict.hospitalDeclineResBtn}
               </Button>
             </>
           )}
@@ -296,7 +298,7 @@ export default function HospitalStaffPage() {
                 })
               }
             >
-              Acknowledge Arrival &amp; Handover
+              {dict.hospitalAckHandoverBtn}
             </Button>
           )}
         </div>
@@ -306,16 +308,16 @@ export default function HospitalStaffPage() {
 
   return (
     <div className="min-h-screen bg-surface-app pb-10">
-      <NavHeader title="Hospital Staff Portal" wsStatus={wsStatus} />
+      <NavHeader title={dict.hospitalPortalTitle} wsStatus={wsStatus} />
       <main id="main-content" className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
-        {feedback && <AlertBanner tone="primary" title="Hospital Update" description={feedback} />}
+        {feedback && <AlertBanner tone="primary" title={dict.hospitalPortalTitle} description={feedback} />}
 
         {/* Pinned Urgent Incoming Reservations (H-01) */}
         <section className="rounded-[12px] border border-surface-border bg-surface-card p-5 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h1 className="text-xl font-bold text-ink-primary sm:text-2xl">
-                Incoming Reservations &amp; Arrivals
+                {dict.hospitalUrgentAlertsTitle}
               </h1>
               <p className="mt-0.5 text-xs text-ink-secondary">
                 {pendingReservations.length} urgent reservation(s) awaiting acknowledgment
@@ -333,7 +335,7 @@ export default function HospitalStaffPage() {
               }
               onClick={() => setSoundEnabled((s) => !s)}
             >
-              {soundEnabled ? 'Audio Alert ON' : 'Audio Alert OFF'}
+              {soundEnabled ? dict.hospitalSoundOn : dict.hospitalSoundOff}
             </Button>
           </div>
 

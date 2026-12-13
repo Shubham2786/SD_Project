@@ -4,8 +4,12 @@ import { EmergencyView } from '@smart-ambulance/contracts';
 import { EmergencyStatus } from '@smart-ambulance/types';
 import { Check, MapPin, ShieldAlert, Truck } from 'lucide-react';
 import { ReactNode } from 'react';
-import { TranslationDictionary } from '@/lib/i18n';
-import { presentEmergencyStatus } from '@/lib/presentation';
+import { TranslationDictionary, useTranslation } from '@/lib/i18n';
+import {
+  presentAmbulanceStatus,
+  presentEmergencyStatus,
+  presentReservationStatus,
+} from '@/lib/presentation';
 import { EmergencyTypeChip, StatusBadge } from './status-indicators';
 
 export function CountdownRing({
@@ -151,13 +155,24 @@ export function EmergencyCard({
   dict?: TranslationDictionary;
   children?: ReactNode;
 }) {
-  const statusPres = presentEmergencyStatus(emergency.status, dict);
+  const { dict: storeDict } = useTranslation();
+  const activeDict = dict ?? storeDict;
+  const statusPres = presentEmergencyStatus(emergency.status, activeDict);
+  const assignmentLabel = emergency.activeAssignment
+    ? presentAmbulanceStatus(
+        emergency.activeAssignment.status as unknown as Parameters<typeof presentAmbulanceStatus>[0],
+        activeDict,
+      ).label || emergency.activeAssignment.status
+    : null;
+  const hospitalStatusLabel = emergency.activeHospitalReservation
+    ? presentReservationStatus(emergency.activeHospitalReservation.status, activeDict).label
+    : null;
 
   return (
     <article className="rounded-[12px] border border-surface-border bg-surface-card p-4 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <EmergencyTypeChip category={emergency.emergencyType} dict={dict} />
+          <EmergencyTypeChip category={emergency.emergencyType} dict={activeDict} />
           <span className="font-mono text-xs font-semibold text-ink-muted">
             #{emergency.id.slice(0, 8)} · v{emergency.version}
           </span>
@@ -177,20 +192,21 @@ export function EmergencyCard({
           <div className="flex items-center gap-1.5 font-medium text-ink-primary">
             <Truck className="h-4 w-4 shrink-0 text-brand-primary" aria-hidden="true" />
             <span>
-              Ambulance {emergency.activeAssignment.ambulanceCallSign} ({emergency.activeAssignment.status})
+              {activeDict.ambulanceWord} {emergency.activeAssignment.ambulanceCallSign} (
+              {assignmentLabel ?? emergency.activeAssignment.status})
             </span>
           </div>
         )}
         {emergency.activeHospitalReservation && (
           <div className="text-xs font-medium text-brand-healthcare">
-            Hospital: {emergency.activeHospitalReservation.hospitalName} (
-            {emergency.activeHospitalReservation.status})
+            {activeDict.hospitalWord}: {emergency.activeHospitalReservation.hospitalName} (
+            {hospitalStatusLabel ?? emergency.activeHospitalReservation.status})
           </div>
         )}
         {emergency.escalationRequired && (
           <div className="flex items-start gap-1.5 rounded-[8px] border border-brand-warning/40 bg-brand-warningSoft px-2.5 py-1.5 text-xs font-medium text-brand-warning">
             <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>{emergency.escalationReason ?? 'Dispatcher attention required'}</span>
+            <span>{emergency.escalationReason ?? activeDict.dispatcherAttentionDefault}</span>
           </div>
         )}
       </div>

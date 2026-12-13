@@ -47,46 +47,46 @@ Total tracked files: **142**
 | [apps/api/test/integrations.spec.ts](../../apps/api/test/integrations.spec.ts) | 61 | — |
 | [apps/api/test/otp-and-revocation.spec.ts](../../apps/api/test/otp-and-revocation.spec.ts) | 80 | — |
 | [apps/api/tsconfig.json](../../apps/api/tsconfig.json) | 14 | — |
-| [apps/mobile/app/_layout.tsx](../../apps/mobile/app/_layout.tsx) | 15 | — |
+| [apps/mobile/app/_layout.tsx](../../apps/mobile/app/_layout.tsx) | 20 | — |
 | [apps/mobile/app/crew.tsx](../../apps/mobile/app/crew.tsx) | 459 | — |
 | [apps/mobile/app/index.tsx](../../apps/mobile/app/index.tsx) | 43 | — |
-| [apps/mobile/app/login.tsx](../../apps/mobile/app/login.tsx) | 198 | — |
-| [apps/mobile/app/patient.tsx](../../apps/mobile/app/patient.tsx) | 312 | — |
+| [apps/mobile/app/login.tsx](../../apps/mobile/app/login.tsx) | 201 | — |
+| [apps/mobile/app/patient.tsx](../../apps/mobile/app/patient.tsx) | 328 | — |
 | [apps/mobile/app.json](../../apps/mobile/app.json) | 22 | — |
 | [apps/mobile/package.json](../../apps/mobile/package.json) | 39 | — |
 | [apps/mobile/src/api.ts](../../apps/mobile/src/api.ts) | 72 | `useMobileAuthStore` |
-| [apps/mobile/src/i18n.ts](../../apps/mobile/src/i18n.ts) | 68 | `MobileLang`, `useMobileLangStore`, `getMobileDict` |
+| [apps/mobile/src/i18n.ts](../../apps/mobile/src/i18n.ts) | 187 | `MobileLang`, `MobileDictionary`, `useMobileLangStore`, `getMobileDict` |
 | [apps/mobile/tsconfig.json](../../apps/mobile/tsconfig.json) | 13 | — |
 | [apps/web/next-env.d.ts](../../apps/web/next-env.d.ts) | 6 | — |
-| [apps/web/next.config.ts](../../apps/web/next.config.ts) | 14 | — |
+| [apps/web/next.config.ts](../../apps/web/next.config.ts) | 41 | — |
 | [apps/web/package.json](../../apps/web/package.json) | 43 | — |
-| [apps/web/src/app/admin/page.tsx](../../apps/web/src/app/admin/page.tsx) | 403 | — |
-| [apps/web/src/app/crew/page.tsx](../../apps/web/src/app/crew/page.tsx) | 903 | — |
-| [apps/web/src/app/dispatcher/page.tsx](../../apps/web/src/app/dispatcher/page.tsx) | 1104 | — |
-| [apps/web/src/app/hospital/page.tsx](../../apps/web/src/app/hospital/page.tsx) | 485 | — |
+| [apps/web/src/app/admin/page.tsx](../../apps/web/src/app/admin/page.tsx) | 405 | — |
+| [apps/web/src/app/crew/page.tsx](../../apps/web/src/app/crew/page.tsx) | 905 | — |
+| [apps/web/src/app/dispatcher/page.tsx](../../apps/web/src/app/dispatcher/page.tsx) | 1112 | — |
+| [apps/web/src/app/hospital/page.tsx](../../apps/web/src/app/hospital/page.tsx) | 487 | — |
 | [apps/web/src/app/layout.tsx](../../apps/web/src/app/layout.tsx) | 28 | `metadata`, `viewport` |
-| [apps/web/src/app/login/page.tsx](../../apps/web/src/app/login/page.tsx) | 403 | — |
-| [apps/web/src/app/page.tsx](../../apps/web/src/app/page.tsx) | 116 | — |
-| [apps/web/src/app/simulation/page.tsx](../../apps/web/src/app/simulation/page.tsx) | 136 | — |
-| [apps/web/src/app/sos/page.tsx](../../apps/web/src/app/sos/page.tsx) | 744 | — |
-| [apps/web/src/app/track/[token]/page.tsx](../../apps/web/src/app/track/[token]/page.tsx) | 161 | — |
+| [apps/web/src/app/login/page.tsx](../../apps/web/src/app/login/page.tsx) | 398 | — |
+| [apps/web/src/app/page.tsx](../../apps/web/src/app/page.tsx) | 111 | — |
+| [apps/web/src/app/simulation/page.tsx](../../apps/web/src/app/simulation/page.tsx) | 138 | — |
+| [apps/web/src/app/sos/page.tsx](../../apps/web/src/app/sos/page.tsx) | 746 | — |
+| [apps/web/src/app/track/[token]/page.tsx](../../apps/web/src/app/track/[token]/page.tsx) | 153 | — |
 | [apps/web/src/components/nav-header.tsx](../../apps/web/src/components/nav-header.tsx) | 122 | `NavHeader` |
-| [apps/web/src/components/operational-map.tsx](../../apps/web/src/components/operational-map.tsx) | 131 | `MapMarker`, `MapContainer`, `OperationalMap` |
+| [apps/web/src/components/operational-map.tsx](../../apps/web/src/components/operational-map.tsx) | 380 | `MapMarker`, `MapContainer`, `OperationalMap` |
 | [apps/web/src/components/providers.tsx](../../apps/web/src/components/providers.tsx) | 36 | `Providers` |
-| [apps/web/src/components/ui/app-shell.tsx](../../apps/web/src/components/ui/app-shell.tsx) | 140 | `LanguageSwitcher`, `ThemeToggle`, `PageHeader`, `NavItem`, `Sidebar`, `BottomNavigation` |
+| [apps/web/src/components/ui/app-shell.tsx](../../apps/web/src/components/ui/app-shell.tsx) | 146 | `LanguageSwitcher`, `ThemeToggle`, `PageHeader`, `NavItem`, `Sidebar`, `BottomNavigation` |
 | [apps/web/src/components/ui/button.tsx](../../apps/web/src/components/ui/button.tsx) | 94 | `ButtonVariant`, `ButtonSize`, `ButtonProps`, `Button`, `IconButtonProps`, `IconButton` |
 | [apps/web/src/components/ui/data-table.tsx](../../apps/web/src/components/ui/data-table.tsx) | 49 | `TableColumn`, `ResponsiveTable` |
-| [apps/web/src/components/ui/emergency-widgets.tsx](../../apps/web/src/components/ui/emergency-widgets.tsx) | 202 | `CountdownRing`, `StatusStepper`, `EmergencyCard` |
+| [apps/web/src/components/ui/emergency-widgets.tsx](../../apps/web/src/components/ui/emergency-widgets.tsx) | 218 | `CountdownRing`, `StatusStepper`, `EmergencyCard` |
 | [apps/web/src/components/ui/form-controls.tsx](../../apps/web/src/components/ui/form-controls.tsx) | 223 | `FieldProps`, `Input`, `SelectFieldProps`, `Select`, `TextareaFieldProps`, `Textarea`, `CapacityStepper`, `EmptyState`, `ErrorState`, `LoadingSkeleton` |
-| [apps/web/src/components/ui/modal.tsx](../../apps/web/src/components/ui/modal.tsx) | 114 | `Modal`, `ConfirmationDialog` |
-| [apps/web/src/components/ui/status-indicators.tsx](../../apps/web/src/components/ui/status-indicators.tsx) | 188 | `StatusBadge`, `EmergencyTypeChip`, `AlertBanner`, `ConnectionIndicator`, `LocationStatus`, `DataFreshnessBadge` |
+| [apps/web/src/components/ui/modal.tsx](../../apps/web/src/components/ui/modal.tsx) | 117 | `Modal`, `ConfirmationDialog` |
+| [apps/web/src/components/ui/status-indicators.tsx](../../apps/web/src/components/ui/status-indicators.tsx) | 199 | `StatusBadge`, `EmergencyTypeChip`, `AlertBanner`, `ConnectionIndicator`, `LocationStatus`, `DataFreshnessBadge` |
 | [apps/web/src/components/ui/toast.tsx](../../apps/web/src/components/ui/toast.tsx) | 75 | `ToastProvider`, `useToast` |
 | [apps/web/src/lib/api.ts](../../apps/web/src/lib/api.ts) | 68 | `API_BASE_URL`, `ApiClientError` |
-| [apps/web/src/lib/i18n.ts](../../apps/web/src/lib/i18n.ts) | 253 | `TranslationDictionary`, `getDictionary` |
-| [apps/web/src/lib/presentation.ts](../../apps/web/src/lib/presentation.ts) | 159 | `BadgeTone`, `StatusPresentation`, `CALLER_EMERGENCY_CATEGORIES`, `presentEmergencyStatus`, `presentAmbulanceStatus`, `presentReservationStatus`, `presentEmergencyCategory` |
+| [apps/web/src/lib/i18n.ts](../../apps/web/src/lib/i18n.ts) | 940 | `LOCALE_TAGS`, `TranslationDictionary`, `getDictionary`, `translateKey`, `useTranslation` |
+| [apps/web/src/lib/presentation.ts](../../apps/web/src/lib/presentation.ts) | 165 | `BadgeTone`, `StatusPresentation`, `CALLER_EMERGENCY_CATEGORIES`, `presentEmergencyStatus`, `presentAmbulanceStatus`, `presentReservationStatus`, `presentEmergencyCategory` |
 | [apps/web/src/lib/socket.ts](../../apps/web/src/lib/socket.ts) | 54 | `WsStatus`, `useRealtimeSocket` |
 | [apps/web/src/store/auth-store.ts](../../apps/web/src/store/auth-store.ts) | 23 | `useAuthStore` |
-| [apps/web/src/store/ui-store.ts](../../apps/web/src/store/ui-store.ts) | 69 | `SupportedLanguage`, `ThemeMode`, `useUiStore` |
+| [apps/web/src/store/ui-store.ts](../../apps/web/src/store/ui-store.ts) | 77 | `SupportedLanguage`, `ThemeMode`, `useUiStore` |
 | [apps/web/tailwind.config.ts](../../apps/web/tailwind.config.ts) | 62 | — |
 | [apps/web/tsconfig.json](../../apps/web/tsconfig.json) | 28 | — |
 | [apps/worker/package.json](../../apps/worker/package.json) | 31 | — |
@@ -145,6 +145,6 @@ Total tracked files: **142**
 | [tests/concurrency/failure-recovery.spec.ts](../../tests/concurrency/failure-recovery.spec.ts) | 342 | — |
 | [tests/concurrency/tsconfig.json](../../tests/concurrency/tsconfig.json) | 26 | — |
 | [tests/e2e/playwright.config.ts](../../tests/e2e/playwright.config.ts) | 15 | — |
-| [tests/e2e/workflow.spec.ts](../../tests/e2e/workflow.spec.ts) | 135 | — |
+| [tests/e2e/workflow.spec.ts](../../tests/e2e/workflow.spec.ts) | 151 | — |
 | [tsconfig.base.json](../../tsconfig.base.json) | 24 | — |
 | [turbo.json](../../turbo.json) | 24 | — |

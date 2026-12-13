@@ -3,6 +3,7 @@
 import { Globe, Moon, Sun } from 'lucide-react';
 import Link from 'next/link';
 import { ReactNode } from 'react';
+import { useTranslation } from '@/lib/i18n';
 import { SupportedLanguage, useUiStore } from '@/store/ui-store';
 
 const LANGUAGES: Array<{ code: SupportedLanguage; label: string }> = [
@@ -12,10 +13,14 @@ const LANGUAGES: Array<{ code: SupportedLanguage; label: string }> = [
 ];
 
 export function LanguageSwitcher() {
-  const { language, setLanguage } = useUiStore();
+  const { language, setLanguage, dict } = useTranslation();
 
   return (
-    <div className="inline-flex items-center gap-1 rounded-[8px] border border-surface-border bg-surface-app p-0.5" role="group" aria-label="Language selection">
+    <div
+      className="inline-flex items-center gap-1 rounded-[8px] border border-surface-border bg-surface-app p-0.5"
+      role="group"
+      aria-label={dict.languageSelectionAria}
+    >
       <Globe className="ml-1.5 h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
       {LANGUAGES.map((lang) => (
         <button
@@ -38,22 +43,23 @@ export function LanguageSwitcher() {
 
 export function ThemeToggle() {
   const { theme, toggleTheme } = useUiStore();
+  const { dict } = useTranslation();
   return (
     <button
       type="button"
       onClick={toggleTheme}
-      aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+      aria-label={theme === 'dark' ? dict.themeLight : dict.themeDark}
       className="inline-flex min-h-[34px] items-center gap-1.5 rounded-[8px] border border-surface-border bg-surface-app px-2.5 py-1 text-xs font-semibold text-ink-primary hover:bg-brand-primarySoft"
     >
       {theme === 'dark' ? (
         <>
           <Sun className="h-3.5 w-3.5 text-brand-warning" aria-hidden="true" />
-          <span className="hidden sm:inline">Light</span>
+          <span className="hidden sm:inline">{dict.themeLight}</span>
         </>
       ) : (
         <>
           <Moon className="h-3.5 w-3.5 text-brand-primary" aria-hidden="true" />
-          <span className="hidden sm:inline">Dark</span>
+          <span className="hidden sm:inline">{dict.themeDark}</span>
         </>
       )}
     </button>

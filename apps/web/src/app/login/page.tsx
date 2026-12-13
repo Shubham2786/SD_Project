@@ -11,9 +11,8 @@ import { Input } from '@/components/ui/form-controls';
 import { AlertBanner } from '@/components/ui/status-indicators';
 import { useToast } from '@/components/ui/toast';
 import { ApiClientError, apiFetch } from '@/lib/api';
-import { getDictionary } from '@/lib/i18n';
+import { useTranslation } from '@/lib/i18n';
 import { useAuthStore } from '@/store/auth-store';
-import { useUiStore } from '@/store/ui-store';
 
 const DEMO_ACCOUNTS = [
   { label: 'Patient', email: 'patient@demo.local' },
@@ -27,8 +26,7 @@ export default function LoginPage() {
   const router = useRouter();
   const { pushToast } = useToast();
   const setSession = useAuthStore((s) => s.setSession);
-  const lang = useUiStore((s) => s.language);
-  const dict = getDictionary(lang);
+  const { dict, t } = useTranslation();
 
   const [authMethod, setAuthMethod] = useState<'password' | 'otp'>('password');
   const [mode, setMode] = useState<'login' | 'register'>('login');
@@ -112,7 +110,7 @@ export default function LoginPage() {
       setOtpSent(true);
       setCooldownSec(res.resendCooldownSeconds);
       setDevOtpPreview(res.devOtpPreview ?? null);
-      pushToast('6-digit OTP requested via SMS adapter.', 'success');
+      pushToast(dict.otpRequestedToast, 'success');
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Unable to send OTP request.');
     } finally {
@@ -153,10 +151,10 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen bg-surface-app">
-      <NavHeader title="Authentication" />
+      <NavHeader title={dict.authPageTitle} />
       <main id="main-content" className="mx-auto max-w-md px-4 py-8 sm:px-6 sm:py-10">
         <div className="rounded-[12px] border border-surface-border bg-surface-card p-6 shadow-sm">
-          <div className="mb-4 flex gap-2 rounded-[10px] border border-surface-border bg-surface-app p-1" role="tablist" aria-label="Authentication method">
+          <div className="mb-4 flex gap-2 rounded-[10px] border border-surface-border bg-surface-app p-1" role="tablist" aria-label={dict.authPageTitle}>
             <button
               type="button"
               role="tab"
@@ -197,21 +195,21 @@ export default function LoginPage() {
             <>
               <div className="flex items-center justify-between gap-2">
                 <h1 className="text-xl font-bold text-ink-primary">
-                  {mode === 'login' ? 'Sign In' : 'Patient Registration'}
+                  {mode === 'login' ? dict.signInHeading : dict.patientRegHeading}
                 </h1>
                 <button
                   type="button"
                   onClick={() => setMode(mode === 'login' ? 'register' : 'login')}
                   className="text-xs font-semibold text-brand-primary hover:underline"
                 >
-                  {mode === 'login' ? 'Create Patient Account' : 'Back to Sign In'}
+                  {mode === 'login' ? dict.createPatientAccount : dict.backToSignIn}
                 </button>
               </div>
 
               {mode === 'login' && (
                 <div className="mt-4">
                   <p className="text-xs font-medium text-ink-secondary">
-                    Demo Simulation Accounts (Password: DemoPass123!):
+                    {dict.demoAccountsHeading}
                   </p>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {DEMO_ACCOUNTS.map((acc) => (
@@ -235,7 +233,7 @@ export default function LoginPage() {
                 {mode === 'register' && (
                   <Input
                     id="fullName"
-                    label="Full Name"
+                    label={dict.fullNameLabel}
                     required
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
@@ -244,7 +242,7 @@ export default function LoginPage() {
 
                 <Input
                   id="email"
-                  label="Email"
+                  label={dict.emailLabel}
                   type="email"
                   required
                   value={email}
@@ -253,14 +251,14 @@ export default function LoginPage() {
 
                 <Input
                   id="password"
-                  label="Password"
+                  label={dict.passwordLabel}
                   type="password"
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                 />
 
-                {error && <AlertBanner tone="emergency" title="Sign-In Error" description={error} />}
+                {error && <AlertBanner tone="emergency" title={dict.authPageTitle} description={error} />}
 
                 <Button
                   type="submit"
@@ -269,23 +267,18 @@ export default function LoginPage() {
                   className="w-full"
                   loading={loading || redirecting}
                 >
-                  {redirecting
-                    ? 'Signed in! Opening portal...'
-                    : loading
-                      ? 'Signing in...'
-                      : mode === 'login'
-                        ? 'Sign In'
-                        : 'Register & Sign In'}
+                  {redirecting || loading
+                    ? dict.signingInText
+                    : mode === 'login'
+                      ? dict.signIn
+                      : dict.createAccountBtn}
                 </Button>
               </form>
             </>
           ) : (
             <>
-              <h1 className="text-xl font-bold text-ink-primary">Caller Phone OTP</h1>
-              <p className="mt-1 text-xs text-ink-secondary">
-                Register or sign in quickly with SMS OTP verification. Mock SMS provider is enabled
-                in development.
-              </p>
+              <h1 className="text-xl font-bold text-ink-primary">{dict.otpTabLabel}</h1>
+              <p className="mt-1 text-xs text-ink-secondary">{dict.portalSignInDesc}</p>
 
               <form onSubmit={handleVerifyOtp} className="mt-4 space-y-4">
                 <Input
@@ -307,7 +300,9 @@ export default function LoginPage() {
                     onClick={() => void handleRequestOtp()}
                     className="w-full"
                   >
-                    {cooldownSec > 0 ? `Resend OTP in ${cooldownSec}s` : dict.sendOtpBtn}
+                    {cooldownSec > 0
+                      ? t('resendOtpCooldown', { sec: cooldownSec })
+                      : dict.sendOtpBtn}
                   </Button>
                 </div>
 
@@ -315,7 +310,7 @@ export default function LoginPage() {
                   <div className="rounded-[10px] border border-brand-warning/40 bg-brand-warningSoft p-3 text-xs text-brand-warning">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold">
-                        Development Mock SMS Preview: <code className="font-bold">{devOtpPreview}</code>
+                        {dict.otpDevPreviewLabel}: <code className="font-bold">{devOtpPreview}</code>
                       </span>
                       <button
                         type="button"
@@ -343,32 +338,32 @@ export default function LoginPage() {
                     />
                     <Input
                       id="otpName"
-                      label="Your Name (optional for new account)"
+                      label={dict.optionalFullNameLabel}
                       value={otpFullName}
                       onChange={(e) => setOtpFullName(e.target.value)}
                     />
                     <div className="rounded-[10px] border border-surface-border bg-surface-app p-3 space-y-2">
                       <div className="flex items-center gap-1.5 text-xs font-semibold text-ink-primary">
                         <ShieldCheck className="h-4 w-4 text-brand-healthcare" aria-hidden="true" />
-                        <span>Optional Emergency Contact</span>
+                        <span>{dict.optionalEcHeading}</span>
                       </div>
                       <Input
                         id="ecName"
-                        label="Contact Name"
+                        label={dict.ecNameLabel}
                         value={ecName}
                         onChange={(e) => setEcName(e.target.value)}
                       />
                       <div className="grid grid-cols-2 gap-2">
                         <Input
                           id="ecRel"
-                          label="Relationship"
+                          label={dict.ecRelationLabel}
                           placeholder="Spouse / Parent"
                           value={ecRelation}
                           onChange={(e) => setEcRelation(e.target.value)}
                         />
                         <Input
                           id="ecPhone"
-                          label="Contact Phone"
+                          label={dict.ecPhoneLabel}
                           type="tel"
                           value={ecPhone}
                           onChange={(e) => setEcPhone(e.target.value)}
@@ -378,7 +373,7 @@ export default function LoginPage() {
                   </>
                 )}
 
-                {error && <AlertBanner tone="emergency" title="OTP Verification Error" description={error} />}
+                {error && <AlertBanner tone="emergency" title={dict.authPageTitle} description={error} />}
 
                 {otpSent && (
                   <Button

@@ -27,11 +27,10 @@ import { ConfirmationDialog, Modal } from '@/components/ui/modal';
 import { AlertBanner, LocationStatus } from '@/components/ui/status-indicators';
 import { useToast } from '@/components/ui/toast';
 import { ApiClientError, apiFetch } from '@/lib/api';
-import { getDictionary } from '@/lib/i18n';
+import { useTranslation } from '@/lib/i18n';
 import { CALLER_EMERGENCY_CATEGORIES } from '@/lib/presentation';
 import { useRealtimeSocket } from '@/lib/socket';
 import { useAuthStore } from '@/store/auth-store';
-import { useUiStore } from '@/store/ui-store';
 
 interface PatientProfileDto {
   id: string;
@@ -50,8 +49,8 @@ export default function PatientSosPage() {
   const queryClient = useQueryClient();
   const { pushToast } = useToast();
   const accessToken = useAuthStore((s) => s.accessToken);
-  const lang = useUiStore((s) => s.language);
-  const dict = getDictionary(lang);
+  const user = useAuthStore((s) => s.user);
+  const { dict } = useTranslation();
 
   const [activeTab, setActiveTab] = useState<'home' | 'track' | 'profile'>('home');
   const [category, setCategory] = useState<EmergencyCategory>(EmergencyCategory.GENERAL_MEDICAL);
@@ -99,9 +98,14 @@ export default function PatientSosPage() {
     parsedLng >= -180 &&
     parsedLng <= 180;
 
+  const hasSessionHint =
+    Boolean(user || accessToken) ||
+    (typeof document !== 'undefined' && document.cookie.includes('sa_csrf='));
+
   const emergenciesQuery = useQuery({
     queryKey: ['my-emergencies'],
     queryFn: () => apiFetch<PaginatedResult<EmergencyView>>('/emergencies?page=1&pageSize=10'),
+    enabled: hasSessionHint,
     refetchInterval: 8000,
   });
 
@@ -121,7 +125,7 @@ export default function PatientSosPage() {
   const profileQuery = useQuery({
     queryKey: ['patient-profile'],
     queryFn: () => apiFetch<PatientProfileDto>('/patients/me'),
-    enabled: activeTab === 'profile',
+    enabled: activeTab === 'profile' && hasSessionHint,
   });
 
   useEffect(() => {
@@ -332,7 +336,7 @@ export default function PatientSosPage() {
 
         {createdMsg && (
           <div className="mb-4">
-            <AlertBanner tone="success" title="Server Confirmed" description={createdMsg} />
+            <AlertBanner tone="success" title={dict.serverConfirmedTitle} description={createdMsg} />
           </div>
         )}
 
@@ -355,7 +359,7 @@ export default function PatientSosPage() {
 
               {locationError && (
                 <div className="mt-3">
-                  <AlertBanner tone="warning" title="Location Required" description={locationError} />
+                  <AlertBanner tone="warning" title={dict.locationRequiredTitle} description={locationError} />
                 </div>
               )}
 
@@ -390,7 +394,7 @@ export default function PatientSosPage() {
                 <div className="grid grid-cols-2 gap-3">
                   <Input
                     id="sos-lat"
-                    label="Latitude"
+                    label={dict.latitudeLabel}
                     placeholder="e.g. 12.971600"
                     value={latitude}
                     onChange={(e) => {
@@ -400,7 +404,7 @@ export default function PatientSosPage() {
                   />
                   <Input
                     id="sos-lng"
-                    label="Longitude"
+                    label={dict.longitudeLabel}
                     placeholder="e.g. 77.594600"
                     value={longitude}
                     onChange={(e) => {
@@ -430,7 +434,7 @@ export default function PatientSosPage() {
                     }}
                     className="min-h-[44px] rounded-[10px] border border-dashed border-surface-border px-3 py-2 text-xs font-medium text-ink-secondary hover:bg-surface-app"
                   >
-                    Fill Demo Coords (Simulation Only)
+                    {dict.fillDemoCoordsBtn}
                   </button>
                 </div>
 
@@ -473,13 +477,13 @@ export default function PatientSosPage() {
                 {sosMutation.isError && (
                   <AlertBanner
                     tone="emergency"
-                    title="SOS NOT ACKNOWLEDGED"
+                    title={dict.sosNotAcknowledgedTitle}
                     description={`${(sosMutation.error as ApiClientError)?.message ?? dict.networkOfflineError} ${dict.phoneFallbackLabel}`}
                   />
                 )}
 
                 {createdMsg && (
-                  <AlertBanner tone="success" title="Server Confirmed" description={createdMsg} />
+                  <AlertBanner tone="success" title={dict.serverConfirmedTitle} description={createdMsg} />
                 )}
 
                 <Button
@@ -496,10 +500,8 @@ export default function PatientSosPage() {
             </section>
 
             <section className="rounded-[12px] border border-surface-border bg-surface-card p-5 shadow-sm sm:p-6">
-              <h2 className="text-lg font-bold text-ink-primary">Interactive Pickup Pin Map</h2>
-              <p className="mt-1 text-sm text-ink-secondary">
-                Place the pickup pin accurately if device GPS is unavailable.
-              </p>
+              <h2 className="text-lg font-bold text-ink-primary">{dict.interactivePinTitle}</h2>
+              <p className="mt-1 text-sm text-ink-secondary">{dict.interactivePinSubtitle}</p>
               <div className="mt-4">
                 <MapContainer
                   heightClass="h-96"
@@ -528,24 +530,24 @@ export default function PatientSosPage() {
           <section className="space-y-4">
             {trackingLink && (
               <div className="rounded-[12px] border border-brand-primary/40 bg-brand-primarySoft p-4 text-sm text-ink-primary">
-                <span className="font-bold">Family Tracking URL: </span>
+                <span className="font-bold">{dict.familyUrlPrefix}: </span>
                 <a href={trackingLink} className="underline" target="_blank" rel="noreferrer">
                   {trackingLink}
                 </a>
               </div>
             )}
 
-            {emergenciesQuery.isError && (
+            {(!hasSessionHint || emergenciesQuery.isError) && (
               <AlertBanner
                 tone="warning"
-                title="Sign in required"
-                description="Sign in as a Patient (OTP or Email/Password) to view active SOS requests."
+                title={dict.signInRequiredTitle}
+                description={dict.signInPatientHint}
               />
             )}
 
             {activeEmergencies.length === 0 && !emergenciesQuery.isLoading && (
               <div className="rounded-[12px] border border-surface-border bg-surface-card p-6 text-sm text-ink-secondary">
-                No emergencies recorded yet. Return to Home to raise an SOS when needed.
+                {dict.noEmergenciesYet}
               </div>
             )}
 
@@ -558,7 +560,7 @@ export default function PatientSosPage() {
                     <AlertBanner
                       tone="warning"
                       title={dict.cancelPendingDispatcher}
-                      description="Your request remains active until an authorized dispatcher confirms or releases the unit."
+                      description={dict.cancelPendingDesc}
                     />
                   )}
 
@@ -590,24 +592,24 @@ export default function PatientSosPage() {
         {activeTab === 'profile' && (
           <div className="grid gap-6 lg:grid-cols-2">
             <section className="rounded-[12px] border border-surface-border bg-surface-card p-6 shadow-sm space-y-4">
-              <h2 className="text-lg font-bold text-ink-primary">Medical Profile &amp; Notes</h2>
+              <h2 className="text-lg font-bold text-ink-primary">{dict.medicalProfileHeading}</h2>
               <Input
                 id="prof-blood"
-                label="Blood Group"
+                label={dict.bloodGroupLabel}
                 placeholder="e.g. O+"
                 value={bloodGroup}
                 onChange={(e) => setBloodGroup(e.target.value)}
               />
               <Input
                 id="prof-allergies"
-                label="Known Allergies"
+                label={dict.allergiesLabel}
                 value={allergies}
                 onChange={(e) => setAllergies(e.target.value)}
               />
               <Textarea
                 id="prof-notes"
                 rows={3}
-                label="Medical History Notes"
+                label={dict.medicalNotesLabel}
                 value={medicalNotes}
                 onChange={(e) => setMedicalNotes(e.target.value)}
               />
@@ -617,12 +619,12 @@ export default function PatientSosPage() {
                 loading={saveProfileMutation.isPending}
                 onClick={() => saveProfileMutation.mutate()}
               >
-                Save Medical Profile
+                {dict.saveProfileBtn}
               </Button>
             </section>
 
             <section className="rounded-[12px] border border-surface-border bg-surface-card p-6 shadow-sm space-y-4">
-              <h2 className="text-lg font-bold text-ink-primary">Emergency Contacts</h2>
+              <h2 className="text-lg font-bold text-ink-primary">{dict.emergencyContactsHeading}</h2>
               <div className="space-y-2">
                 {profileQuery.data?.emergencyContacts.map((c) => (
                   <div
@@ -642,20 +644,20 @@ export default function PatientSosPage() {
               <div className="border-t border-surface-border pt-4 space-y-3">
                 <Input
                   id="new-ec-name"
-                  label="Contact Name"
+                  label={dict.ecNameLabel}
                   value={ecName}
                   onChange={(e) => setEcName(e.target.value)}
                 />
                 <div className="grid grid-cols-2 gap-3">
                   <Input
                     id="new-ec-rel"
-                    label="Relationship"
+                    label={dict.ecRelationLabel}
                     value={ecRel}
                     onChange={(e) => setEcRel(e.target.value)}
                   />
                   <Input
                     id="new-ec-phone"
-                    label="Phone Number"
+                    label={dict.ecPhoneLabel}
                     type="tel"
                     value={ecPhone}
                     onChange={(e) => setEcPhone(e.target.value)}
@@ -668,7 +670,7 @@ export default function PatientSosPage() {
                   loading={addContactMutation.isPending}
                   onClick={() => addContactMutation.mutate()}
                 >
-                  Add Emergency Contact
+                  {dict.addEmergencyContactBtn}
                 </Button>
               </div>
             </section>

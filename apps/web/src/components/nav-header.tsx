@@ -35,12 +35,12 @@ export function NavHeader({
   };
 
   const navLinks = [
-    { href: '/sos', label: 'Patient SOS' },
-    { href: '/crew', label: 'Crew' },
-    { href: '/dispatcher', label: 'Dispatcher' },
-    { href: '/hospital', label: 'Hospital' },
-    { href: '/admin', label: 'Admin' },
-    { href: '/simulation', label: 'Simulation' },
+    { href: '/sos', label: dict.navSos },
+    { href: '/crew', label: dict.navCrew },
+    { href: '/dispatcher', label: dict.navDispatcher },
+    { href: '/hospital', label: dict.navHospital },
+    { href: '/admin', label: dict.navAdmin },
+    { href: '/simulation', label: dict.navSimulation },
   ];
 
   return (
@@ -67,7 +67,7 @@ export function NavHeader({
           <button
             type="button"
             className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-[8px] border border-surface-border text-ink-primary lg:hidden"
-            aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-label={menuOpen ? dict.closeMenuAria : dict.openMenuAria}
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((v) => !v)}
           >
@@ -102,7 +102,7 @@ export function NavHeader({
                 onClick={handleLogout}
                 className="min-h-[36px] rounded-[8px] border border-surface-border px-2.5 py-1 text-ink-primary hover:bg-brand-primarySoft"
               >
-                Logout
+                {dict.signOut}
               </button>
             </div>
           ) : (
@@ -111,7 +111,7 @@ export function NavHeader({
               onClick={() => setMenuOpen(false)}
               className="inline-flex min-h-[36px] items-center justify-center rounded-[8px] bg-[#1F5FBF] px-3 py-1.5 text-white hover:bg-[#194FA1]"
             >
-              Sign In
+              {dict.signIn}
             </Link>
           )}
         </nav>

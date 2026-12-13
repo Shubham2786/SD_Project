@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { EmergencyCategory } from '@smart-ambulance/types';
 import { BadgeTone, presentEmergencyCategory } from '@/lib/presentation';
-import { TranslationDictionary } from '@/lib/i18n';
+import { TranslationDictionary, useTranslation } from '@/lib/i18n';
 import { WsStatus } from '@/lib/socket';
 
 const TONE_CLASSES: Record<BadgeTone, string> = {
@@ -107,8 +107,15 @@ export function AlertBanner({
 }
 
 export function ConnectionIndicator({ status }: { status: WsStatus }) {
+  const { dict } = useTranslation();
   const isUp = status === 'CONNECTED';
   const tone: BadgeTone = isUp ? 'success' : status === 'CONNECTING' ? 'warning' : 'emergency';
+  const statusLabel =
+    status === 'CONNECTED'
+      ? dict.wsConnected
+      : status === 'CONNECTING'
+        ? dict.wsConnecting
+        : dict.wsDisconnected;
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${TONE_CLASSES[tone]}`}
@@ -119,7 +126,9 @@ export function ConnectionIndicator({ status }: { status: WsStatus }) {
       ) : (
         <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
       )}
-      <span>WS: {status}</span>
+      <span>
+        {dict.wsLabel}: {statusLabel}
+      </span>
     </span>
   );
 }
@@ -161,17 +170,19 @@ export function LocationStatus({
 export function DataFreshnessBadge({
   lastUpdatedAt,
   isStale,
-  labelPrefix = 'Updated',
+  labelPrefix,
 }: {
   lastUpdatedAt: string | null;
   isStale?: boolean;
   labelPrefix?: string;
 }) {
+  const { dict, formatTime } = useTranslation();
   const ageSec = lastUpdatedAt
     ? Math.max(0, Math.floor((Date.now() - new Date(lastUpdatedAt).getTime()) / 1000))
     : null;
   const stale = isStale ?? (ageSec === null || ageSec > 1800);
   const tone: BadgeTone = stale ? 'warning' : 'success';
+  const resolvedPrefix = labelPrefix ?? dict.updatedLabel;
 
   return (
     <span
@@ -179,8 +190,8 @@ export function DataFreshnessBadge({
     >
       <Clock className="h-3 w-3" aria-hidden="true" />
       <span>
-        {stale ? 'Stale' : labelPrefix}:{' '}
-        {lastUpdatedAt ? new Date(lastUpdatedAt).toLocaleTimeString() : 'Never'}
+        {stale ? dict.staleLabel : resolvedPrefix}:{' '}
+        {lastUpdatedAt ? formatTime(lastUpdatedAt) : dict.neverLabel}
       </span>
     </span>
   );

@@ -24,15 +24,30 @@ test.describe('Smart Ambulance Web E2E', () => {
     await expect(page.getByText('ACADEMIC SIMULATION ONLY')).toBeVisible();
 
     await page.getByRole('button', { name: 'हिन्दी' }).click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
     await expect(page.getByText('केवल शैक्षणिक सिमुलेशन')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'मरीज SOS' }).first()).toBeVisible();
+
     await page.getByRole('button', { name: 'मराठी' }).click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'mr');
     await expect(page.getByText('केवळ शैक्षणिक सिम्युलेशन')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'अ‍ॅम्ब्युलन्स क्रू' }).first()).toBeVisible();
+
+    // Verify language persists across navigation
+    await page.getByRole('link', { name: 'मदत / SOS' }).or(page.getByRole('link', { name: 'रुग्ण SOS' })).first().click();
+    await expect(page).toHaveURL(/\/sos/);
+    await expect(page.getByRole('button', { name: 'अ‍ॅम्ब्युलन्स SOS पाठवा' })).toBeVisible();
+
     await page.getByRole('button', { name: 'EN', exact: true }).click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.getByRole('button', { name: 'REQUEST AMBULANCE SOS' })).toBeVisible();
+
+    await page.goto('/');
     await expect(page.getByText('ACADEMIC SIMULATION ONLY')).toBeVisible();
 
-    await page.getByRole('button', { name: /Switch to dark theme/i }).click();
+    await page.getByRole('button', { name: /^Dark$/i }).click();
     await expect(page.locator('html')).toHaveClass(/dark/);
-    await page.getByRole('button', { name: /Switch to light theme/i }).click();
+    await page.getByRole('button', { name: /^Light$/i }).click();
 
     // 2. Sign in as Dispatcher
     await page.getByRole('link', { name: 'Sign In to Role Console' }).click();
@@ -45,12 +60,13 @@ test.describe('Smart Ambulance Web E2E', () => {
     await expect(page.getByText('Active & Recent Emergencies')).toBeVisible();
     await expect(page.getByText('Ambulances & GPS Freshness')).toBeVisible();
     await expect(page.getByText('Hospital Capacity Summary')).toBeVisible();
-    await expect(page.getByText('WS: CONNECTED')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText('Live: CONNECTED')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('[aria-label="Live operational map"]')).toBeVisible();
 
-    await page.getByRole('tab', { name: 'audit' }).click();
+    await page.getByRole('tab', { name: 'Audit Log' }).click();
     await expect(page.getByText('Append-Only Audit Trail')).toBeVisible();
 
-    await page.getByRole('tab', { name: 'health' }).click();
+    await page.getByRole('tab', { name: 'System Health' }).click();
     await expect(page.getByText('"postgres": "up"')).toBeVisible();
 
     // 4. Simulation Playground: run 10 concurrent SOS burst & verify invariants
@@ -97,7 +113,7 @@ test.describe('Smart Ambulance Web E2E', () => {
 
     // 6. Verify Crew & Hospital portals load cleanly
     await page.goto('/crew');
-    await expect(page.getByText('Ambulance Crew Console')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Ambulance Crew Console' })).toBeVisible();
 
     await page.goto('/hospital');
     await expect(page.getByText('EMERGENCY_BED')).toBeVisible();

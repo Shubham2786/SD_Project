@@ -53,12 +53,20 @@ export const useUiStore = create<UiPreferencesState>((set, get) => ({
       const savedLang = window.localStorage.getItem('sa_lang');
       if (savedLang === 'en' || savedLang === 'hi' || savedLang === 'mr') {
         language = savedLang;
+      } else if (typeof navigator !== 'undefined' && navigator.language) {
+        const navLang = navigator.language.toLowerCase();
+        if (navLang.startsWith('mr')) {
+          language = 'mr';
+        } else if (navLang.startsWith('hi')) {
+          language = 'hi';
+        }
       }
       const savedTheme = window.localStorage.getItem('sa_theme');
       if (savedTheme === 'light' || savedTheme === 'dark') {
         theme = savedTheme;
       }
       document.documentElement.lang = language;
+      document.documentElement.dataset.theme = theme;
       document.documentElement.classList.toggle('dark', theme === 'dark');
     } catch {
       // Ignore storage unavailability

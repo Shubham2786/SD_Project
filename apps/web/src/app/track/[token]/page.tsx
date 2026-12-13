@@ -9,15 +9,13 @@ import { OperationalMap } from '@/components/operational-map';
 import { StatusStepper } from '@/components/ui/emergency-widgets';
 import { AlertBanner, DataFreshnessBadge, StatusBadge } from '@/components/ui/status-indicators';
 import { ApiClientError, apiFetch } from '@/lib/api';
-import { getDictionary } from '@/lib/i18n';
+import { useTranslation } from '@/lib/i18n';
 import { presentEmergencyStatus } from '@/lib/presentation';
-import { useUiStore } from '@/store/ui-store';
 
 export default function FamilyTrackingPage() {
   const params = useParams<{ token: string }>();
   const token = params?.token ?? '';
-  const lang = useUiStore((s) => s.language);
-  const dict = getDictionary(lang);
+  const { dict, t, formatTime } = useTranslation();
 
   const trackingQuery = useQuery({
     queryKey: ['public-tracking', token],
@@ -35,7 +33,7 @@ export default function FamilyTrackingPage() {
         <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-2 rounded-full border border-brand-healthcare/40 bg-brand-healthcareSoft px-3 py-1 text-xs font-bold text-brand-healthcare">
             <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-            <span>LIMITED FAMILY TRACKING VIEW</span>
+            <span>{dict.familyBadge}</span>
           </span>
           <div className="flex items-center gap-2">
             <LanguageSwitcher />
@@ -49,7 +47,7 @@ export default function FamilyTrackingPage() {
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h1 className="text-xl font-bold text-ink-primary sm:text-2xl">
-                Emergency Trip Progress
+                {dict.familyHeading}
               </h1>
               <p className="mt-1 text-xs text-ink-secondary">{dict.simulationNotice}</p>
             </div>
@@ -57,17 +55,16 @@ export default function FamilyTrackingPage() {
           </div>
 
           {trackingQuery.isLoading && (
-            <p className="mt-6 text-sm text-ink-secondary">Loading live trip status...</p>
+            <p className="mt-6 text-sm text-ink-secondary">{dict.familyLoading}</p>
           )}
 
           {trackingQuery.isError && (
             <div className="mt-5">
               <AlertBanner
                 tone="emergency"
-                title="Tracking Link Unavailable"
+                title={dict.familyUnavailableTitle}
                 description={
-                  (trackingQuery.error as ApiClientError)?.message ??
-                  'This tracking link has expired, been revoked, or the emergency trip has closed.'
+                  (trackingQuery.error as ApiClientError)?.message ?? dict.familyUnavailableDesc
                 }
               />
             </div>
@@ -81,22 +78,22 @@ export default function FamilyTrackingPage() {
                 <div className="rounded-[10px] border border-surface-border bg-surface-app p-4">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-ink-secondary">
                     <Clock className="h-4 w-4 text-brand-primary" aria-hidden="true" />
-                    <span>Approximate ETA</span>
+                    <span>{dict.familyApproxEta}</span>
                   </div>
                   <div className="mt-1 text-2xl font-extrabold text-ink-primary">
                     {data.etaApproximateSeconds
                       ? `~${Math.ceil(data.etaApproximateSeconds / 60)} min`
-                      : 'Calculating'}
+                      : dict.familyCalculatingEta}
                   </div>
                 </div>
 
                 <div className="rounded-[10px] border border-surface-border bg-surface-app p-4">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-ink-secondary">
                     <Truck className="h-4 w-4 text-brand-primary" aria-hidden="true" />
-                    <span>Assigned Ambulance</span>
+                    <span>{dict.familyAssignedAmbulance}</span>
                   </div>
                   <div className="mt-1 text-lg font-bold text-ink-primary">
-                    {data.ambulanceCallSign ?? 'Awaiting Ambulance'}
+                    {data.ambulanceCallSign ?? dict.familyAwaitingAmbulance}
                   </div>
                   <div className="mt-1">
                     <DataFreshnessBadge
@@ -110,10 +107,10 @@ export default function FamilyTrackingPage() {
                 <div className="rounded-[10px] border border-surface-border bg-surface-app p-4 sm:col-span-2">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-ink-secondary">
                     <Building2 className="h-4 w-4 text-brand-healthcare" aria-hidden="true" />
-                    <span>Destination Hospital</span>
+                    <span>{dict.familyDestHospital}</span>
                   </div>
                   <div className="mt-1 text-base font-bold text-ink-primary">
-                    {data.destinationHospitalName ?? 'To be selected by crew after pickup'}
+                    {data.destinationHospitalName ?? dict.familyHospitalTbd}
                   </div>
                 </div>
               </div>
@@ -121,12 +118,10 @@ export default function FamilyTrackingPage() {
               {data.isLocationStale && (
                 <AlertBanner
                   tone="warning"
-                  title="Stale GPS Warning"
-                  description={`Showing last-known ambulance location (${
-                    data.lastLocationAt
-                      ? new Date(data.lastLocationAt).toLocaleTimeString()
-                      : 'unavailable'
-                  }).`}
+                  title={dict.familyStaleWarningTitle}
+                  description={t('familyStaleWarningDesc', {
+                    time: data.lastLocationAt ? formatTime(data.lastLocationAt) : dict.neverLabel,
+                  })}
                 />
               )}
 
@@ -139,7 +134,7 @@ export default function FamilyTrackingPage() {
                       id: 'tracked-amb',
                       latitude: data.ambulanceLatitude,
                       longitude: data.ambulanceLongitude,
-                      label: data.ambulanceCallSign ?? 'Ambulance',
+                      label: data.ambulanceCallSign ?? dict.ambulanceWord,
                       kind: 'AMBULANCE',
                       stale: data.isLocationStale,
                     },
@@ -147,10 +142,7 @@ export default function FamilyTrackingPage() {
                 />
               )}
 
-              <p className="text-xs text-ink-muted">
-                Privacy notice: For caller privacy, this public link omits patient identity, phone
-                numbers, and clinical observations, and expires automatically upon trip closure.
-              </p>
+              <p className="text-xs text-ink-muted">{dict.familyPrivacyNotice}</p>
             </div>
           )}
         </div>

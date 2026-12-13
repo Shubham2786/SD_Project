@@ -10,6 +10,7 @@ import { Input, Select } from '@/components/ui/form-controls';
 import { AlertBanner, StatusBadge } from '@/components/ui/status-indicators';
 import { useToast } from '@/components/ui/toast';
 import { ApiClientError, apiFetch } from '@/lib/api';
+import { useTranslation } from '@/lib/i18n';
 import { presentAmbulanceStatus } from '@/lib/presentation';
 
 interface AdminUserRow {
@@ -38,6 +39,7 @@ interface ConfigRow {
 export default function AdminPage() {
   const queryClient = useQueryClient();
   const { pushToast } = useToast();
+  const { dict } = useTranslation();
   const [userSearch, setUserSearch] = useState('');
 
   // Create Staff User
@@ -167,11 +169,11 @@ export default function AdminPage() {
 
   return (
     <div className="min-h-screen bg-surface-app pb-10">
-      <NavHeader title="System Administration" />
+      <NavHeader title={dict.adminPortalTitle} />
       <main id="main-content" className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
         <section className="rounded-[12px] border border-surface-border bg-surface-card p-6 shadow-sm">
           <h1 className="text-xl font-bold text-ink-primary sm:text-2xl">
-            System Health &amp; Privilege Boundaries
+            {dict.adminHealthHeading}
           </h1>
           <p className="mt-1 text-sm text-ink-secondary">
             Admin role manages accounts, ambulances, hospitals, and configuration without
@@ -185,7 +187,7 @@ export default function AdminPage() {
         <div className="grid gap-6 lg:grid-cols-2">
           {/* Users Management */}
           <section className="min-w-0 rounded-[12px] border border-surface-border bg-surface-card p-6 shadow-sm space-y-4">
-            <h2 className="text-lg font-bold text-ink-primary">Registered Users</h2>
+            <h2 className="text-lg font-bold text-ink-primary">{dict.adminUsersHeading}</h2>
             {usersQuery.isError && (
               <AlertBanner
                 tone="warning"
@@ -272,7 +274,7 @@ export default function AdminPage() {
 
           {/* Ambulances Management */}
           <section className="rounded-[12px] border border-surface-border bg-surface-card p-6 shadow-sm space-y-4">
-            <h2 className="text-lg font-bold text-ink-primary">Registered Ambulances</h2>
+            <h2 className="text-lg font-bold text-ink-primary">{dict.adminAmbulancesHeading}</h2>
             <div className="max-h-60 overflow-y-auto space-y-2 text-xs">
               {ambulancesQuery.data?.items.map((a) => (
                 <div
@@ -285,7 +287,7 @@ export default function AdminPage() {
                     </div>
                     <div className="text-ink-muted">{a.capabilities.join(', ')}</div>
                   </div>
-                  <StatusBadge {...presentAmbulanceStatus(a.status)} />
+                  <StatusBadge {...presentAmbulanceStatus(a.status, dict)} />
                 </div>
               ))}
             </div>

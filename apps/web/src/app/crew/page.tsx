@@ -37,7 +37,7 @@ import {
 } from '@/components/ui/status-indicators';
 import { useToast } from '@/components/ui/toast';
 import { ApiClientError, apiFetch } from '@/lib/api';
-import { getDictionary } from '@/lib/i18n';
+import { useTranslation } from '@/lib/i18n';
 import {
   presentAmbulanceStatus,
   presentEmergencyStatus,
@@ -45,7 +45,6 @@ import {
 } from '@/lib/presentation';
 import { useRealtimeSocket } from '@/lib/socket';
 import { useAuthStore } from '@/store/auth-store';
-import { useUiStore } from '@/store/ui-store';
 
 interface BufferedGpsPacket {
   trackingSessionId: string;
@@ -61,8 +60,7 @@ export default function CrewConsolePage() {
   const { pushToast } = useToast();
   const user = useAuthStore((s) => s.user);
   const accessToken = useAuthStore((s) => s.accessToken);
-  const lang = useUiStore((s) => s.language);
-  const dict = getDictionary(lang);
+  const { dict, t } = useTranslation();
 
   const [recs, setRecs] = useState<HospitalRecommendationView[]>([]);
   const [symptomsInput, setSymptomsInput] = useState('Chest discomfort, dizziness');
@@ -354,21 +352,21 @@ export default function CrewConsolePage() {
 
   return (
     <div className="min-h-screen bg-surface-app pb-10">
-      <NavHeader title={dict.navCrew} wsStatus={wsStatus} />
+      <NavHeader title={dict.crewPortalTitle} wsStatus={wsStatus} />
       <main id="main-content" className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
         {/* Vehicle & Availability Header (D-01) */}
         <section className="rounded-[12px] border border-surface-border bg-surface-card p-5 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h1 className="text-xl font-bold text-ink-primary sm:text-2xl">
-                Ambulance Crew Console
+                {dict.crewPortalTitle}
               </h1>
               {myAmbulance ? (
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-secondary">
                   <span className="font-bold text-ink-primary">
                     {myAmbulance.callSign} ({myAmbulance.plateNumber})
                   </span>
-                  <StatusBadge {...presentAmbulanceStatus(myAmbulance.status)} />
+                  <StatusBadge {...presentAmbulanceStatus(myAmbulance.status, dict)} />
                   <DataFreshnessBadge
                     lastUpdatedAt={lastGpsSentAt ?? myAmbulance.lastLocationAt}
                     isStale={myAmbulance.isLocationStale}
@@ -376,7 +374,7 @@ export default function CrewConsolePage() {
                   />
                   {gpsBuffer.length > 0 && (
                     <StatusBadge
-                      label={`${gpsBuffer.length} buffered offline`}
+                      label={`${gpsBuffer.length} ${dict.crewQueuedPackets}`}
                       tone="warning"
                     />
                   )}
@@ -396,7 +394,7 @@ export default function CrewConsolePage() {
                   leftIcon={<Radio className="h-4 w-4" aria-hidden="true" />}
                   onClick={() => setGpsEnabled((v) => !v)}
                 >
-                  {gpsEnabled ? 'GPS Emitter ON (5s)' : 'Start 5s GPS Emitter'}
+                  {gpsEnabled ? dict.crewStopGps : dict.crewStartGps}
                 </Button>
 
                 {myAmbulance.status === AmbulanceStatus.OFFLINE && (
@@ -406,7 +404,7 @@ export default function CrewConsolePage() {
                     loading={availabilityMutation.isPending}
                     onClick={() => availabilityMutation.mutate(AmbulanceStatus.AVAILABLE)}
                   >
-                    Go Available
+                    {dict.crewGoAvailable}
                   </Button>
                 )}
                 {myAmbulance.status === AmbulanceStatus.AVAILABLE && (
@@ -416,7 +414,7 @@ export default function CrewConsolePage() {
                     loading={availabilityMutation.isPending}
                     onClick={() => availabilityMutation.mutate(AmbulanceStatus.OFFLINE)}
                   >
-                    Go Offline
+                    {dict.crewGoOffline}
                   </Button>
                 )}
               </div>
@@ -457,7 +455,7 @@ export default function CrewConsolePage() {
                   <div className="flex flex-wrap items-center justify-between gap-4">
                     <div>
                       <div className="text-sm font-bold text-ink-primary">
-                        Incoming Assignment Offer
+                        {dict.crewIncomingOfferTitle}
                       </div>
                       <p className="text-xs text-ink-secondary">
                         Pickup:{' '}
@@ -468,7 +466,11 @@ export default function CrewConsolePage() {
                     <CountdownRing
                       secondsRemaining={offerRemainingSec}
                       totalSeconds={30}
-                      label={offerRemainingSec > 0 ? `${offerRemainingSec}s left` : 'Expired'}
+                      label={
+                        offerRemainingSec > 0
+                          ? t('crewExpiresIn', { sec: offerRemainingSec })
+                          : dict.resDeclinedExpired
+                      }
                       urgent={offerRemainingSec <= 10}
                     />
                   </div>
@@ -480,7 +482,7 @@ export default function CrewConsolePage() {
                       loading={acceptMutation.isPending}
                       onClick={() => acceptMutation.mutate(activeCase.activeAssignment!)}
                     >
-                      Accept Offer
+                      {dict.crewAcceptOffer}
                     </Button>
                     <Button
                       variant="danger"
@@ -488,7 +490,7 @@ export default function CrewConsolePage() {
                       loading={rejectMutation.isPending}
                       onClick={() => rejectMutation.mutate(activeCase.activeAssignment!)}
                     >
-                      Reject
+                      {dict.crewRejectOffer}
                     </Button>
                   </div>
                 </div>

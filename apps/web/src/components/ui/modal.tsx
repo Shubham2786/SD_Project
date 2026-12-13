@@ -2,6 +2,7 @@
 
 import { X } from 'lucide-react';
 import { ReactNode, useEffect, useRef } from 'react';
+import { useTranslation } from '@/lib/i18n';
 import { Button, IconButton } from './button';
 
 export function Modal({
@@ -19,6 +20,7 @@ export function Modal({
   children: ReactNode;
   maxWidthClass?: string;
 }) {
+  const { dict } = useTranslation();
   const panelRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -65,7 +67,7 @@ export function Modal({
             {description && <p className="mt-1 text-sm text-ink-secondary">{description}</p>}
           </div>
           <IconButton
-            label="Close dialog"
+            label={dict.closeDialogAria}
             variant="ghost"
             icon={<X className="h-5 w-5" aria-hidden="true" />}
             onClick={onClose}
@@ -82,7 +84,7 @@ export function ConfirmationDialog({
   title,
   description,
   confirmLabel,
-  cancelLabel = 'Keep Active',
+  cancelLabel,
   variant = 'danger',
   loading = false,
   onConfirm,
@@ -98,11 +100,12 @@ export function ConfirmationDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const { dict } = useTranslation();
   return (
     <Modal open={open} title={title} description={description} onClose={onCancel} maxWidthClass="max-w-md">
       <div className="flex flex-wrap justify-end gap-3 pt-2">
         <Button variant="secondary" size="touch" onClick={onCancel} disabled={loading}>
-          {cancelLabel}
+          {cancelLabel ?? dict.keepActiveBtn}
         </Button>
         <Button variant={variant} size="touch" onClick={onConfirm} loading={loading}>
           {confirmLabel}

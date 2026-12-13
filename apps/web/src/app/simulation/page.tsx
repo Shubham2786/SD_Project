@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/form-controls';
 import { AlertBanner } from '@/components/ui/status-indicators';
 import { ApiClientError, apiFetch } from '@/lib/api';
+import { useTranslation } from '@/lib/i18n';
 
 interface InvariantReport {
   checkedAt: string;
@@ -18,6 +19,7 @@ interface InvariantReport {
 }
 
 export default function SimulationPlaygroundPage() {
+  const { dict } = useTranslation();
   const [burstCount, setBurstCount] = useState(20);
 
   const invariantsQuery = useQuery({
@@ -43,17 +45,17 @@ export default function SimulationPlaygroundPage() {
 
   return (
     <div className="min-h-screen bg-surface-app pb-10">
-      <NavHeader title="System Design Simulation Playground (Dev Only)" />
+      <NavHeader title={dict.simPortalTitle} />
       <main id="main-content" className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6">
         <AlertBanner
           tone="warning"
-          title="DEVELOPMENT-ONLY SIMULATION CONTROLS"
-          description="Isolated from operational dispatch and disabled in production environments."
+          title={dict.simWarningTitle}
+          description={dict.simulationNotice}
         />
 
         <section className="rounded-[12px] border border-surface-border bg-surface-card p-6 shadow-sm">
           <h1 className="text-xl font-bold text-ink-primary">
-            Concurrency &amp; Invariant Verification Playground
+            {dict.simPortalTitle}
           </h1>
           <p className="mt-1 text-sm text-ink-secondary">
             Executes real concurrent SOS submissions and two-stage atomic PostgreSQL allocations,
@@ -79,7 +81,7 @@ export default function SimulationPlaygroundPage() {
               loading={burstMutation.isPending}
               onClick={() => burstMutation.mutate()}
             >
-              {burstMutation.isPending ? 'Running Concurrent Burst...' : 'Run Concurrent SOS Burst'}
+              {burstMutation.isPending ? '...' : dict.simRunBurstBtn}
             </Button>
           </div>
 

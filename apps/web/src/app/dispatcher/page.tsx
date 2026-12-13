@@ -34,6 +34,7 @@ import {
 } from '@/components/ui/status-indicators';
 import { useToast } from '@/components/ui/toast';
 import { ApiClientError, apiFetch } from '@/lib/api';
+import { useTranslation } from '@/lib/i18n';
 import {
   presentAmbulanceStatus,
   presentEmergencyStatus,
@@ -64,6 +65,7 @@ interface StateHistoryEntry {
 export default function DispatcherPage() {
   const queryClient = useQueryClient();
   const { pushToast } = useToast();
+  const { dict } = useTranslation();
   const accessToken = useAuthStore((s) => s.accessToken);
 
   const [tab, setTab] = useState<'queue' | 'audit' | 'health'>('queue');
@@ -351,24 +353,30 @@ export default function DispatcherPage() {
 
   return (
     <div className="min-h-screen bg-surface-app pb-10">
-      <NavHeader title="Dispatcher Console" wsStatus={wsStatus} />
+      <NavHeader title={dict.dispatcherPortalTitle} wsStatus={wsStatus} />
       <main id="main-content" className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Dispatcher views">
-            {(['queue', 'audit', 'health'] as const).map((t) => (
+          <div className="flex flex-wrap gap-2" role="tablist" aria-label={dict.dispatcherPortalTitle}>
+            {(
+              [
+                { id: 'queue', label: dict.dispatcherQueueTab },
+                { id: 'audit', label: dict.dispatcherAuditTab },
+                { id: 'health', label: dict.dispatcherHealthTab },
+              ] as const
+            ).map((t) => (
               <button
-                key={t}
+                key={t.id}
                 type="button"
                 role="tab"
-                aria-selected={tab === t}
-                onClick={() => setTab(t)}
-                className={`min-h-[40px] rounded-[8px] px-4 py-1.5 text-xs font-semibold capitalize ${
-                  tab === t
+                aria-selected={tab === t.id}
+                onClick={() => setTab(t.id)}
+                className={`min-h-[40px] rounded-[8px] px-4 py-1.5 text-xs font-semibold ${
+                  tab === t.id
                     ? 'bg-[#1F5FBF] text-white'
                     : 'border border-surface-border bg-surface-card text-ink-primary hover:bg-brand-primarySoft'
                 }`}
               >
-                {t}
+                {t.label}
               </button>
             ))}
           </div>
@@ -385,7 +393,7 @@ export default function DispatcherPage() {
               leftIcon={<PhoneCall className="h-4 w-4" aria-hidden="true" />}
               onClick={() => setPhoneModalOpen(true)}
             >
-              New Phone Call SOS
+              {dict.dispatcherPhoneSosBtn}
             </Button>
           </div>
         </div>
@@ -488,11 +496,11 @@ export default function DispatcherPage() {
                     </thead>
                     <tbody>
                       {emergencies.map((e) => {
-                        const pres = presentEmergencyStatus(e.status);
+                        const pres = presentEmergencyStatus(e.status, dict);
                         return (
                           <tr key={e.id} className="border-b border-surface-border">
                             <td className="py-2.5 pr-2">
-                              <EmergencyTypeChip category={e.emergencyType} />
+                              <EmergencyTypeChip category={e.emergencyType} dict={dict} />
                               <div className="mt-1 font-mono text-[11px] text-ink-muted">
                                 #{e.id.slice(0, 8)} · P{e.basePriority}
                               </div>

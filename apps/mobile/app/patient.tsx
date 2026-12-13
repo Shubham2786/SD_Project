@@ -14,14 +14,20 @@ import {
   View,
 } from 'react-native';
 import { mobileApiFetch } from '../src/api';
-import { getMobileDict, useMobileLangStore } from '../src/i18n';
+import { MobileDictionary, getMobileDict, useMobileLangStore } from '../src/i18n';
 
-const CATEGORIES: Array<{ code: EmergencyCategory; label: string }> = [
-  { code: EmergencyCategory.ACCIDENT, label: 'Accident' },
-  { code: EmergencyCategory.CARDIAC, label: 'Cardiac' },
-  { code: EmergencyCategory.RESPIRATORY, label: 'Breathing' },
-  { code: EmergencyCategory.OBSTETRIC, label: 'Pregnancy' },
-  { code: EmergencyCategory.GENERAL_MEDICAL, label: 'Other' },
+const CATEGORIES: Array<{
+  code: EmergencyCategory;
+  labelKey: keyof Pick<
+    MobileDictionary,
+    'catAccident' | 'catCardiac' | 'catBreathing' | 'catPregnancy' | 'catOther'
+  >;
+}> = [
+  { code: EmergencyCategory.ACCIDENT, labelKey: 'catAccident' },
+  { code: EmergencyCategory.CARDIAC, labelKey: 'catCardiac' },
+  { code: EmergencyCategory.RESPIRATORY, labelKey: 'catBreathing' },
+  { code: EmergencyCategory.OBSTETRIC, labelKey: 'catPregnancy' },
+  { code: EmergencyCategory.GENERAL_MEDICAL, labelKey: 'catOther' },
 ];
 
 export default function PatientMobileScreen() {
@@ -147,14 +153,20 @@ export default function PatientMobileScreen() {
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <View style={styles.row}>
-        {(['home', 'track', 'profile'] as const).map((t) => (
+        {(
+          [
+            { id: 'home', label: dict.tabHome },
+            { id: 'track', label: dict.tabTrack },
+            { id: 'profile', label: dict.tabProfile },
+          ] as const
+        ).map((t) => (
           <Pressable
-            key={t}
-            style={[styles.tabBtn, tab === t && styles.tabBtnActive]}
-            onPress={() => setTab(t)}
+            key={t.id}
+            style={[styles.tabBtn, tab === t.id && styles.tabBtnActive]}
+            onPress={() => setTab(t.id)}
           >
-            <Text style={tab === t ? styles.tabActiveText : styles.tabText}>
-              {t.toUpperCase()}
+            <Text style={tab === t.id ? styles.tabActiveText : styles.tabText}>
+              {t.label}
             </Text>
           </Pressable>
         ))}
@@ -181,7 +193,7 @@ export default function PatientMobileScreen() {
                 setSource(LocationSource.MANUAL_ADDRESS);
               }}
             >
-              <Text>Sim Pin</Text>
+              <Text>{dict.simPinBtn}</Text>
             </Pressable>
           </View>
 
@@ -192,7 +204,9 @@ export default function PatientMobileScreen() {
                 style={[styles.chip, category === c.code && styles.chipActive]}
                 onPress={() => setCategory(c.code)}
               >
-                <Text style={category === c.code ? styles.tabActiveText : undefined}>{c.label}</Text>
+                <Text style={category === c.code ? styles.tabActiveText : undefined}>
+                  {dict[c.labelKey]}
+                </Text>
               </Pressable>
             ))}
           </View>
@@ -201,18 +215,20 @@ export default function PatientMobileScreen() {
             style={styles.secondaryBtn}
             onPress={() => setForSomeoneElse((v) => !v)}
           >
-            <Text>{forSomeoneElse ? '✓ For someone else' : 'For myself (tap to switch)'}</Text>
+            <Text>
+              {forSomeoneElse ? `✓ ${dict.forSomeoneElseChecked}` : dict.forMyselfTap}
+            </Text>
           </Pressable>
 
           <TextInput
             style={styles.input}
-            placeholder="Landmark / Floor (optional)"
+            placeholder={dict.landmarkPlaceholder}
             value={landmark}
             onChangeText={setLandmark}
           />
           <TextInput
             style={styles.input}
-            placeholder="Family Contact Phone (optional)"
+            placeholder={dict.familyPhonePlaceholder}
             keyboardType="phone-pad"
             value={familyPhone}
             onChangeText={setFamilyPhone}
@@ -233,7 +249,7 @@ export default function PatientMobileScreen() {
               disabled={sosMutation.isPending}
             >
               <Text style={styles.sosText}>
-                {sosMutation.isPending ? 'SENDING...' : dict.manualSos}
+                {sosMutation.isPending ? dict.sendingSos : dict.manualSos}
               </Text>
             </Pressable>
           )}
@@ -246,7 +262,7 @@ export default function PatientMobileScreen() {
 
       {tab === 'track' && (
         <>
-          <Text style={styles.subheading}>Active &amp; Recent Emergencies</Text>
+          <Text style={styles.subheading}>{dict.activeRecentTitle}</Text>
           {emergenciesQuery.data?.items.map((item) => (
             <View key={item.id} style={styles.card}>
               <Text style={styles.cardTitle}>

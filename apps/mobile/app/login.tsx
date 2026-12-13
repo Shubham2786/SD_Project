@@ -4,12 +4,13 @@ import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { mobileApiFetch, useMobileAuthStore } from '../src/api';
-import { MobileLang, useMobileLangStore } from '../src/i18n';
+import { MobileLang, getMobileDict, useMobileLangStore } from '../src/i18n';
 
 export default function MobileLoginScreen() {
   const router = useRouter();
   const setSession = useMobileAuthStore((s) => s.setSession);
   const { lang, setLang, hydrate } = useMobileLangStore();
+  const dict = getMobileDict(lang);
 
   const [mode, setMode] = useState<'password' | 'otp'>('password');
   const [email, setEmail] = useState('patient@demo.local');
@@ -95,20 +96,22 @@ export default function MobileLoginScreen() {
         ))}
       </View>
 
-      <Text style={styles.title}>Smart Ambulance Sign In</Text>
+      <Text style={styles.title}>{dict.loginTitle}</Text>
 
       <View style={styles.row}>
         <Pressable
           style={[styles.chip, mode === 'password' && styles.chipActive]}
           onPress={() => setMode('password')}
         >
-          <Text style={mode === 'password' ? styles.chipActiveText : undefined}>Staff / Email</Text>
+          <Text style={mode === 'password' ? styles.chipActiveText : undefined}>
+            {dict.staffEmailTab}
+          </Text>
         </Pressable>
         <Pressable
           style={[styles.chip, mode === 'otp' && styles.chipActive]}
           onPress={() => setMode('otp')}
         >
-          <Text style={mode === 'otp' ? styles.chipActiveText : undefined}>Phone OTP</Text>
+          <Text style={mode === 'otp' ? styles.chipActiveText : undefined}>{dict.phoneOtpTab}</Text>
         </Pressable>
       </View>
 
@@ -127,18 +130,18 @@ export default function MobileLoginScreen() {
             value={email}
             onChangeText={setEmail}
             autoCapitalize="none"
-            placeholder="Email"
+            placeholder={dict.emailPlaceholder}
           />
           <TextInput
             style={styles.input}
             value={password}
             onChangeText={setPassword}
             secureTextEntry
-            placeholder="Password"
+            placeholder={dict.passwordPlaceholder}
           />
           {error && <Text style={styles.error}>{error}</Text>}
           <Pressable style={styles.btn} onPress={() => void onLogin()}>
-            <Text style={styles.btnText}>Sign In</Text>
+            <Text style={styles.btnText}>{dict.signInBtn}</Text>
           </Pressable>
         </>
       ) : (
@@ -148,7 +151,7 @@ export default function MobileLoginScreen() {
             value={phone}
             onChangeText={setPhone}
             keyboardType="phone-pad"
-            placeholder="Mobile phone (+91...)"
+            placeholder={dict.phonePlaceholder}
           />
           <Pressable
             style={[styles.btn, cooldown > 0 && { opacity: 0.5 }]}
@@ -156,7 +159,7 @@ export default function MobileLoginScreen() {
             onPress={() => void onRequestOtp()}
           >
             <Text style={styles.btnText}>
-              {cooldown > 0 ? `Resend in ${cooldown}s` : 'Send 6-Digit OTP'}
+              {cooldown > 0 ? dict.resendOtp.replace('{{sec}}', String(cooldown)) : dict.sendOtpBtn}
             </Text>
           </Pressable>
           {devHint && <Text style={styles.hint}>Dev Mock OTP: {devHint}</Text>}
@@ -168,10 +171,10 @@ export default function MobileLoginScreen() {
                 onChangeText={setOtpCode}
                 keyboardType="number-pad"
                 maxLength={6}
-                placeholder="6-digit OTP"
+                placeholder={dict.otpPlaceholder}
               />
               <Pressable style={styles.btn} onPress={() => void onVerifyOtp()}>
-                <Text style={styles.btnText}>Verify OTP</Text>
+                <Text style={styles.btnText}>{dict.verifyOtpBtn}</Text>
               </Pressable>
             </>
           )}
