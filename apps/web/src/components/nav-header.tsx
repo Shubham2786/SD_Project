@@ -1,10 +1,16 @@
 'use client';
 
+import { Ambulance, Menu, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { LanguageSwitcher, ThemeToggle } from '@/components/ui/app-shell';
+import { ConnectionIndicator } from '@/components/ui/status-indicators';
 import { apiFetch } from '@/lib/api';
+import { getDictionary } from '@/lib/i18n';
 import { WsStatus } from '@/lib/socket';
 import { useAuthStore } from '@/store/auth-store';
+import { useUiStore } from '@/store/ui-store';
 
 export function NavHeader({
   title,
@@ -15,6 +21,9 @@ export function NavHeader({
 }) {
   const router = useRouter();
   const { user, clearSession } = useAuthStore();
+  const language = useUiStore((s) => s.language);
+  const dict = getDictionary(language);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const handleLogout = async () => {
     try {
@@ -25,55 +34,73 @@ export function NavHeader({
     }
   };
 
+  const navLinks = [
+    { href: '/sos', label: 'Patient SOS' },
+    { href: '/crew', label: 'Crew' },
+    { href: '/dispatcher', label: 'Dispatcher' },
+    { href: '/hospital', label: 'Hospital' },
+    { href: '/admin', label: 'Admin' },
+    { href: '/simulation', label: 'Simulation' },
+  ];
+
   return (
-    <header className="border-b border-slate-200 bg-white">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 py-3">
-        <div className="flex items-center gap-4">
-          <Link href="/" className="text-sm font-bold text-slate-900">
-            Smart Ambulance Sim
+    <header className="sticky top-0 z-30 border-b border-surface-border bg-surface-card">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div className="flex min-w-0 items-center gap-2">
+          <Link
+            href="/"
+            className="flex min-w-0 items-center gap-1.5 text-sm font-bold text-ink-primary hover:text-brand-primary"
+          >
+            <Ambulance className="h-5 w-5 shrink-0 text-brand-emergency" aria-hidden="true" />
+            <span className="truncate">{dict.appName}</span>
           </Link>
-          <span className="text-sm text-slate-400">/</span>
-          <span className="text-sm font-medium text-slate-700">{title}</span>
-          {wsStatus && (
-            <span
-              className={`rounded px-2 py-0.5 text-xs font-semibold ${
-                wsStatus === 'CONNECTED'
-                  ? 'bg-emerald-100 text-emerald-900'
-                  : wsStatus === 'CONNECTING'
-                    ? 'bg-amber-100 text-amber-900'
-                    : 'bg-red-100 text-red-900'
-              }`}
-            >
-              WS: {wsStatus}
-            </span>
-          )}
+          <span className="hidden text-ink-muted sm:inline">/</span>
+          <span className="hidden truncate text-sm font-medium text-ink-secondary sm:inline">
+            {title}
+          </span>
+          {wsStatus && <ConnectionIndicator status={wsStatus} />}
         </div>
 
-        <nav className="flex items-center gap-3 text-xs font-medium">
-          <Link href="/sos" className="rounded px-2 py-1 text-slate-700 hover:bg-slate-100">
-            Patient SOS
-          </Link>
-          <Link href="/dispatcher" className="rounded px-2 py-1 text-slate-700 hover:bg-slate-100">
-            Dispatcher
-          </Link>
-          <Link href="/hospital" className="rounded px-2 py-1 text-slate-700 hover:bg-slate-100">
-            Hospital
-          </Link>
-          <Link href="/admin" className="rounded px-2 py-1 text-slate-700 hover:bg-slate-100">
-            Admin
-          </Link>
-          <Link href="/simulation" className="rounded px-2 py-1 text-slate-700 hover:bg-slate-100">
-            Simulation
-          </Link>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <LanguageSwitcher />
+          <ThemeToggle />
+          <button
+            type="button"
+            className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-[8px] border border-surface-border text-ink-primary lg:hidden"
+            aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((v) => !v)}
+          >
+            {menuOpen ? <X className="h-4 w-4" aria-hidden="true" /> : <Menu className="h-4 w-4" aria-hidden="true" />}
+          </button>
+        </div>
+
+        <nav
+          aria-label="Global Portal Navigation"
+          className={`${
+            menuOpen ? 'flex' : 'hidden'
+          } w-full flex-col gap-2 border-t border-surface-border pt-3 text-xs font-semibold lg:flex lg:w-auto lg:flex-row lg:items-center lg:gap-1.5 lg:border-t-0 lg:pt-0`}
+        >
+          {navLinks.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              onClick={() => setMenuOpen(false)}
+              className="flex min-h-[36px] items-center rounded-[8px] px-2.5 py-1.5 text-ink-secondary hover:bg-brand-primarySoft hover:text-brand-primary"
+            >
+              {item.label}
+            </Link>
+          ))}
+
           {user ? (
-            <div className="flex items-center gap-2 border-l border-slate-200 pl-3">
-              <span className="text-slate-600">
+            <div className="flex flex-wrap items-center gap-2 border-t border-surface-border pt-2 lg:border-l lg:border-t-0 lg:pl-3 lg:pt-0">
+              <span className="text-ink-secondary">
                 {user.fullName} ({user.roles.join(', ')})
               </span>
               <button
                 type="button"
                 onClick={handleLogout}
-                className="rounded border border-slate-300 px-2 py-1 text-slate-700 hover:bg-slate-100"
+                className="min-h-[36px] rounded-[8px] border border-surface-border px-2.5 py-1 text-ink-primary hover:bg-brand-primarySoft"
               >
                 Logout
               </button>
@@ -81,7 +108,8 @@ export function NavHeader({
           ) : (
             <Link
               href="/login"
-              className="rounded bg-slate-900 px-3 py-1 text-white hover:bg-slate-800"
+              onClick={() => setMenuOpen(false)}
+              className="inline-flex min-h-[36px] items-center justify-center rounded-[8px] bg-[#1F5FBF] px-3 py-1.5 text-white hover:bg-[#194FA1]"
             >
               Sign In
             </Link>
@@ -91,4 +119,3 @@ export function NavHeader({
     </header>
   );
 }
-

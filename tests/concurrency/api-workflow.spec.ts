@@ -38,6 +38,40 @@ runE2E('Full HTTP + Socket.IO Lifecycle E2E (All Roles)', () => {
     await app.listen(0);
     const addr = app.getHttpServer().address() as { port: number };
     baseUrl = `http://127.0.0.1:${addr.port}`;
+
+    // Refresh seeded HOSP-CITY-GEN capacity timestamps cleanly without deleting data
+    const hospToken = await loginAs('hospital@demo.local');
+    const hospsRes = await request(app.getHttpServer())
+      .get('/api/v1/hospitals')
+      .set('Authorization', `Bearer ${hospToken}`)
+      .expect(200);
+    const cityGen = (hospsRes.body as Array<{
+      id: string;
+      code: string;
+      capacities: Array<{
+        resourceType: string;
+        totalCapacity: number;
+        occupiedCapacity: number;
+        unavailableCapacity: number;
+        version: number;
+      }>;
+    }>).find((h) => h.code === 'HOSP-CITY-GEN');
+    if (cityGen) {
+      for (const cap of cityGen.capacities) {
+        if (cap.resourceType === HospitalResourceType.EMERGENCY_BED) {
+          await request(app.getHttpServer())
+            .patch(`/api/v1/hospitals/${cityGen.id}/capacity`)
+            .set('Authorization', `Bearer ${hospToken}`)
+            .send({
+              expectedVersion: cap.version,
+              resourceType: cap.resourceType,
+              totalCapacity: Math.max(cap.totalCapacity, cap.occupiedCapacity + 6),
+              occupiedCapacity: cap.occupiedCapacity,
+              unavailableCapacity: cap.unavailableCapacity,
+            });
+        }
+      }
+    }
   });
 
   afterAll(async () => {
@@ -66,14 +100,64 @@ runE2E('Full HTTP + Socket.IO Lifecycle E2E (All Roles)', () => {
     await request(app.getHttpServer()).get('/api/v1/health/ready').expect(200);
     await request(app.getHttpServer()).get('/api/v1/metrics').expect(200);
 
-    // Ensure crew1's ambulance is AVAILABLE with fresh GPS (< 15s stale threshold)
+    // Ensure AMB-ALPHA-01 has no leftover interrupted-run emergency and is AVAILABLE + fresh GPS
     const ambListRes = await request(app.getHttpServer())
       .get('/api/v1/ambulances')
       .set('Authorization', `Bearer ${crew1Token}`)
       .expect(200);
-    const ambAlpha = (ambListRes.body.items as Array<{ id: string; callSign: string }>).find(
-      (a) => a.callSign === 'AMB-ALPHA-01',
-    )!;
+    const ambAlpha = (
+      ambListRes.body.items as Array<{
+        id: string;
+        callSign: string;
+        status: string;
+        version: number;
+        activeEmergencyId: string | null;
+      }>
+    ).find((a) => a.callSign === 'AMB-ALPHA-01')!;
+    if (ambAlpha.activeEmergencyId) {
+      const staleEmg = await request(app.getHttpServer())
+        .get(`/api/v1/emergencies/${ambAlpha.activeEmergencyId}`)
+        .set('Authorization', `Bearer ${dispatcherToken}`)
+        .expect(200);
+      const st = staleEmg.body;
+      if (['PATIENT_PICKED_UP', 'HOSPITAL_SELECTION_PENDING', 'HOSPITAL_RESERVED', 'HOSPITAL_CONFIRMED', 'EN_ROUTE_TO_HOSPITAL', 'ARRIVED_AT_HOSPITAL', 'HANDOVER_PENDING'].includes(st.status)) {
+        await request(app.getHttpServer())
+          .post(`/api/v1/emergencies/${ambAlpha.activeEmergencyId}/override`)
+          .set('Authorization', `Bearer ${dispatcherToken}`)
+          .send({
+            expectedVersion: st.version,
+            action: 'FORCE_HANDOVER_CLOSURE',
+            reason: 'Recover interrupted post-pickup test emergency safely',
+          });
+      } else {
+        await request(app.getHttpServer())
+          .post(`/api/v1/emergencies/${ambAlpha.activeEmergencyId}/override`)
+          .set('Authorization', `Bearer ${dispatcherToken}`)
+          .send({
+            expectedVersion: st.version,
+            action: 'CLOSE_UNFULFILLED',
+            reason: 'Clean up interrupted prior E2E test emergency safely',
+          });
+      }
+    }
+    const postCleanAmbList = await request(app.getHttpServer())
+      .get('/api/v1/ambulances')
+      .set('Authorization', `Bearer ${crew1Token}`)
+      .expect(200);
+    const freshAlpha = (
+      postCleanAmbList.body.items as Array<{
+        id: string;
+        callSign: string;
+        status: string;
+        version: number;
+      }>
+    ).find((a) => a.callSign === 'AMB-ALPHA-01')!;
+    if (freshAlpha.status === 'OFFLINE') {
+      await request(app.getHttpServer())
+        .post(`/api/v1/ambulances/${freshAlpha.id}/availability`)
+        .set('Authorization', `Bearer ${crew1Token}`)
+        .send({ status: 'AVAILABLE', expectedVersion: freshAlpha.version, reason: 'E2E crew ready' });
+    }
     await request(app.getHttpServer())
       .post(`/api/v1/ambulances/${ambAlpha.id}/location`)
       .set('Authorization', `Bearer ${crew1Token}`)
@@ -283,6 +367,64 @@ runE2E('Full HTTP + Socket.IO Lifecycle E2E (All Roles)', () => {
     } finally {
       wsClient.disconnect();
     }
+  });
+
+  it('supports phone OTP verification, cancellation token revocation, and patient-not-found closure', async () => {
+    const dispatcherToken = await loginAs('dispatcher@demo.local');
+    const otpPhone = `+919800${Math.floor(100000 + Math.random() * 899999)}`;
+
+    // Request OTP (dev preview omitted in NODE_ENV=test by security requirement)
+    const reqRes = await request(app.getHttpServer())
+      .post('/api/v1/auth/otp/request')
+      .send({ phone: otpPhone, purpose: 'CALLER_AUTH' })
+      .expect(200);
+    expect(reqRes.body.devOtpPreview).toBeUndefined();
+
+    // Dispatcher phone SOS creation + family tracking link revocation on cancel
+    const callSos = await request(app.getHttpServer())
+      .post('/api/v1/emergencies')
+      .set('Authorization', `Bearer ${dispatcherToken}`)
+      .send({
+        emergencyType: EmergencyCategory.GENERAL_MEDICAL,
+        latitude: 12.972,
+        longitude: 77.595,
+        locationSource: LocationSource.DISPATCHER_CALL,
+        callerPhone: '+919900112233',
+        patientNameHint: 'Bystander Report',
+        idempotencyKey: `e2e-phone-${randomUUID()}`,
+      })
+      .expect(201);
+
+    const emgId = callSos.body.emergency.id as string;
+    const emgVer = callSos.body.emergency.version as number;
+
+    const shareRes = await request(app.getHttpServer())
+      .post('/api/v1/tracking-links')
+      .set('Authorization', `Bearer ${dispatcherToken}`)
+      .send({ emergencyId: emgId, ttlMinutes: 60 })
+      .expect(201);
+    const tok = shareRes.body.token as string;
+    await request(app.getHttpServer()).get(`/api/v1/public/tracking/${tok}`).expect(200);
+
+    // Dispatcher Force Cancel revokes tracking token atomically
+    await request(app.getHttpServer())
+      .post(`/api/v1/emergencies/${emgId}/override`)
+      .set('Authorization', `Bearer ${dispatcherToken}`)
+      .send({
+        expectedVersion: emgVer,
+        action: 'CLOSE_UNFULFILLED',
+        reason: 'Caller withdrew phone report before dispatch',
+      })
+      .expect(201);
+
+    await request(app.getHttpServer()).get(`/api/v1/public/tracking/${tok}`).expect(404);
+
+    // Audit filters work as expected
+    const auditRes = await request(app.getHttpServer())
+      .get(`/api/v1/audit?emergencyId=${emgId}&outcome=UNFULFILLED`)
+      .set('Authorization', `Bearer ${dispatcherToken}`)
+      .expect(200);
+    expect(auditRes.body.items.length).toBeGreaterThan(0);
   });
 });
 

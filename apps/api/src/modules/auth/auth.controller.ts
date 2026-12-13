@@ -15,7 +15,7 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AppEnvConfig } from '@smart-ambulance/config';
 import { ApiErrorCode } from '@smart-ambulance/types';
-import { loginSchema, registerSchema } from '@smart-ambulance/validation';
+import { loginSchema, otpRequestSchema, otpVerifySchema, registerSchema } from '@smart-ambulance/validation';
 import { randomBytes } from 'crypto';
 import { Request, Response } from 'express';
 import { RequestWithCorrelation } from '../../common/interceptors/correlation-id.interceptor';
@@ -71,6 +71,51 @@ export class AuthController {
     const tokens = await this.authService.login(
       parsed.data,
       clientIp,
+      req.correlationId ?? 'unknown',
+    );
+    if (parsed.data.clientType === 'web') {
+      this.setWebCookies(res, tokens.accessToken, tokens.refreshToken!);
+    }
+    return tokens;
+  }
+
+  @Public()
+  @Post('otp/request')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Request a 6-digit SMS OTP code for caller registration/login' })
+  public async requestOtp(
+    @Body() body: unknown,
+    @Req() req: RequestWithCorrelation & Request,
+  ) {
+    const parsed = otpRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        errorCode: ApiErrorCode.VALIDATION_ERROR,
+        message: parsed.error.issues.map((i) => i.message).join('; '),
+      });
+    }
+    return this.authService.requestOtp(parsed.data, req.ip ?? 'unknown', req.correlationId ?? 'unknown');
+  }
+
+  @Public()
+  @Post('otp/verify')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verify OTP code and authenticate/register caller session' })
+  public async verifyOtp(
+    @Body() body: unknown,
+    @Req() req: RequestWithCorrelation & Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const parsed = otpVerifySchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        errorCode: ApiErrorCode.VALIDATION_ERROR,
+        message: parsed.error.issues.map((i) => i.message).join('; '),
+      });
+    }
+    const tokens = await this.authService.verifyOtp(
+      parsed.data,
+      req.ip ?? 'unknown',
       req.correlationId ?? 'unknown',
     );
     if (parsed.data.clientType === 'web') {

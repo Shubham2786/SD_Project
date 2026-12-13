@@ -173,6 +173,7 @@ See [VIVA_QUESTIONS.md](./docs/learning/VIVA_QUESTIONS.md) and all 15 Architectu
 
 ## Chapter 17 — Future Improvements & Current Limitations
 
-- **Current Limitations**: `apps/mobile` was typechecked via `tsc --noEmit` without a live Android/iOS emulator; `p95 < 500ms` under 50-VU SOS bursts requires dedicated DB/host hardware beyond a single laptop (`872.72ms` achieved); mock external adapters are active by default.
+- **UI/UX Design System & UML/HCI Alignment**: See [UI_UX_DESIGN_SYSTEM.md](./docs/UI_UX_DESIGN_SYSTEM.md), [ARCHITECTURE_ALIGNMENT.md](./docs/ARCHITECTURE_ALIGNMENT.md), [REQUIREMENTS_TRACEABILITY.md](./docs/REQUIREMENTS_TRACEABILITY.md), and [CHANGE_SUMMARY.md](./docs/CHANGE_SUMMARY.md).
+- **Current Limitations**: See [KNOWN_LIMITATIONS.md](./docs/KNOWN_LIMITATIONS.md) (`apps/mobile` typechecked via `tsc --noEmit` without a live Android/iOS emulator; `p95 < 500ms` under 50-VU SOS bursts requires dedicated DB/host hardware beyond a single laptop (`872.72ms` achieved); mock external adapters are active by default).
 - **Future Evolution**: PostgreSQL read replicas for dispatcher analytics, CDC (Debezium) outbox tailing, Kafka event streaming if extracting independent microservices, Kubernetes orchestration, and authorized FHIR/HL7 hospital bed integrations.
 

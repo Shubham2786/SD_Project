@@ -1,93 +1,70 @@
-# Implementation Plan — Smart Ambulance & Emergency Response System
+# Implementation Plan — Safe Feature Completion, System Alignment & UI/UX Optimization
 
 **Last Updated**: 2026-12-13  
-**Current Phase**: Phase 0 — Analysis and Planning (in progress, transitioning to Phase 1)
+**Base Commit**: `45cb923` (`main`)  
+**Feature Branch**: `feat-hci-alignment-completion`
 
-## 1. Source Document Audit & Precedence
+> Previous Phases 0–9 of the initial system build are recorded as Completed in [PROGRESS.md](./PROGRESS.md). This plan governs the incremental non-destructive completion, UML/SRS alignment, and HCI/UI/UX optimization phases.
 
-Checked workspace root `c:\Users\HP\Downloads\COMPUTER\MIT\BTech\SD_Project`:
-- Workspace was initially empty.
-- The following reference PDFs were **not present** in the workspace:
-  - `Group 6 Smart Ambulance Reference.pdf`
-  - `System_Design__Final Approved-V4.pdf`
-  - `Smart_Health_ERS_SRS_UML (1).pdf`
-  - `Smart_Health_ERS_A3-Final (1).pdf`
-  - `A1-Smart-Health-ERS (1).pdf`
-- **Resolution per Section 2 of Master Prompt**: Proceeding with the Master Project Initiation Prompt + Additional Mandatory Requirements as the complete authoritative specification. Missing sources are recorded in [KNOWN_ISSUES.md](./KNOWN_ISSUES.md).
+---
 
-## 2. Environment & Toolchain Baseline
+## Phase Overview & Strict Gates
 
-| Tool | Observed Version | Notes |
-| --- | --- | --- |
-| Node.js | v22.17.1 | LTS runtime available |
-| npm | 10.9.2 | Available |
-| Git | 2.49.0.windows.1 | Available |
-| Docker CLI | 29.2.1 | Installed; Docker daemon / compose availability to be verified outside sandbox when bringing up Postgres/Redis |
-| pnpm | Installed | Verified binary presence; workspace `package.json` required so `pnpm` resolves within repo |
+Every phase below preserves all existing database constraints, state machines, API routes, transactional outbox guarantees, and security policies. After each phase completes:
+1. Review `git diff` for unrelated changes.
+2. Run TypeScript `tsc --noEmit` across modified workspaces.
+3. Run relevant Jest unit & integration tests (plus Playwright UI/responsive verification in Phases 3–6).
+4. Record outcomes before advancing.
 
-## 3. Phased Delivery Roadmap
+---
 
-### Phase 0 — Analysis and Planning
-- [x] Inspect workspace and runtimes
-- [x] Create `AGENTS.md` and persistent state trackers (`IMPLEMENTATION_PLAN.md`, `PROGRESS.md`, `DECISIONS.md`, `KNOWN_ISSUES.md`)
-- [ ] Complete core specification docs (`SRS.md`, `TRACEABILITY.md`, `HLD.md`, `LLD.md`, `STATE_MACHINES.md`, `CONCURRENCY.md`, `FAILURE_RECOVERY.md`, `SECURITY.md`, `ERD.md`, `TRANSACTIONS.md`, `API_CONTRACTS.md`, initial ADRs)
+### Phase 0: Baseline Audit & Traceability (Completed)
+- Inspect workspace, git state, running Docker containers, and `Smart_Ambulance_UML_Diagrams.pdf`.
+- Create isolated feature branch `feat-hci-alignment-completion`.
+- Verify baseline `docs:verify`, TypeScript `tsc --noEmit`, Jest unit tests (`16/16`), and Next.js / NestJS / Worker builds.
+- Publish [BASELINE_AUDIT.md](./BASELINE_AUDIT.md) and [REQUIREMENTS_TRACEABILITY.md](./REQUIREMENTS_TRACEABILITY.md).
 
-### Phase 1 — Foundation
-- Initialize pnpm + Turborepo monorepo (`apps/web`, `apps/mobile`, `apps/api`, `apps/worker`, `packages/*`)
-- Configure shared TypeScript (`strict`), ESLint, Prettier, env validation (`packages/config`)
-- Configure `docker-compose.yml` (PostgreSQL 16, Redis cache + Redis queue, Nginx, Prometheus, Grafana)
-- Configure Prisma schema + initial SQL migration (partial unique indexes, CHECK constraints)
-- Implement `/api/v1/health/live` & `/api/v1/health/ready`, structured Pino logger, correlation ID middleware
-- Set up `scripts/docs/generate-file-index.ts` and `pnpm docs:generate` / `pnpm docs:verify`
+### Phase 1: Critical Correctness & Safety Fixes
+- **Emergency defaults & SOS correctness**: Set default emergency type to `EmergencyCategory.GENERAL_MEDICAL`; map the 5 simplified caller categories explicitly; remove prefilled live coordinates from patient SOS portals; distinguish `GPS`, `MAP_PIN`, `MANUAL_ADDRESS`, `DISPATCHER_CALL`; preserve a single idempotency key across retries until commit/reset; restrict preset coordinates to an explicit Simulation Quick-Fill helper.
+- **5-second SOS Countdown**: Add accessible 5-second countdown with `Cancel`, haptic/vibration feedback, `aria-live` announcements, timer cleanup on unmount, and duplicate-submit prevention in both Web `/sos` and Mobile `patient.tsx`.
+- **Tracking Token Terminal Revocation & Privacy (F-01)**: Revoke active `TrackingToken` rows inside all cancellation & terminal override transactions (`requestCancellation`, `FORCE_CANCEL`, `RESOLVE_DUPLICATE`, `CLOSE_PATIENT_NOT_FOUND`, `CLOSE_UNFULFILLED`) and guard `getPublicTrackingView` against terminal emergency states.
+- **Additive Schema & Contract Safety**: Extend `EmergencyView` cleanly with optional backward-compatible fields (`patientNameHint`, `callerPhone` strictly scoped to Crew/Dispatcher, `observations` summary for authorized crew/hospital/dispatcher) and `AmbulanceStateMachine`/`EmergencyStateMachine` breakdown & patient-not-found audited transitions.
 
-### Phase 2 — Authentication & Domain Foundation
-- Implement `Users`, `Auth` (Argon2id, JWT access, rotating refresh sessions with reuse detection, HttpOnly cookies + CSRF for web, Bearer/SecureStore for mobile), `Authorization` (RBAC + resource ownership policies)
-- Implement `Patients`, `Ambulances`, `Hospitals`, `HospitalCapacity`, `Configuration`, `Audit`
-- Synthetic seed script (`scripts/seed/`) creating demo accounts (patient, driver/paramedic, dispatcher, hospital staff, admin), ambulances with capabilities, and partner hospitals with facility/capacity buckets
-- Basic role-specific UI shells in `apps/web` (Dispatcher, Hospital, Admin, Family tracking) and `apps/mobile` (Patient, Crew)
+### Phase 2: Functional Workflow Completion & Phone OTP
+- **Phone OTP Registration & Auth (C-02)**: Additive `OtpChallenge` Prisma table + SQL migration (`prisma migrate deploy` / additive SQL) + `POST /api/v1/auth/otp/request` and `POST /api/v1/auth/otp/verify` with resend cooldown (`30s`), expiry (`5m`), attempt limit (`5`), SHA-256 hashed OTP storage, delivery via `NotificationAdapterFactory`, and explicit dev-only preview hint (never static/hardcoded). Preserve email/password & demo accounts unchanged.
+- **Crew & Patient-Not-Found / Breakdown Workflows (D-01 – D-05)**:
+  - Add audited `POST /api/v1/trips/:id/report-patient-not-found` and `POST /api/v1/trips/:id/report-breakdown` endpoints.
+  - Add `CLOSE_PATIENT_NOT_FOUND`, `CLOSE_UNFULFILLED`, and meaningful reason validation in `DispatcherOverride`.
+  - Add `PATCH /api/v1/hospitals/:id/facilities` and `PUT/PATCH /api/v1/configuration/:key` endpoints with audit logging.
+  - Extend `GET /api/v1/audit` filters (`actorId`, `from`, `to`, `outcome`) while preserving pagination and immutability.
+  - Upgrade `apps/mobile/app/crew.tsx`, `apps/mobile/app/patient.tsx`, `apps/mobile/app/login.tsx`, and add responsive Web `/crew` portal (`apps/web/src/app/crew/page.tsx`) so Crew flows work across both Web and Mobile.
+- **Dispatcher, Hospital, Caller & Admin Functional Upgrades (W-01 – W-04, H-01 – H-02, ADM-01)**:
+  - Dispatcher Phone SOS Modal, Request Details Drawer with lifecycle timeline & hospital change, Priority+Age sorting & Hospital Capacity Summary, filtered Audit UI.
+  - Hospital urgent alert pinning, expiry timer, patient observations preview, optional accessible audio chime toggle, full `CapacityStepper` & facility checkboxes, freshness indicator.
+  - Caller Home / Live Track / Profile + Emergency Contacts tabs and Confirmation Dialog for cancellation (`"Cancellation requested. Waiting for dispatcher confirmation."`).
+  - Admin tabs for Users, Ambulances, Hospitals, Operational Config, and Health separated from Simulation.
 
-### Phase 3 — Core SOS & Dispatch
-- Implement centralized Emergency, Ambulance, and Assignment state machines
-- Implement idempotent SOS endpoint (`IdempotencyRecord` with payload hash conflict detection + bystander proximity duplicate flagging)
-- Implement priority-aged emergency queue
-- Implement two-stage Ambulance Allocation (Stage 1 Redis GEO / Postgres fallback + Chain of Responsibility / Specification eligibility; Stage 2 Strategy ranking + atomic PostgreSQL reservation with global lock order and bounded deadlock retries)
-- Implement Driver accept/reject, 30s acceptance window expiry, and Dispatcher override + cancellation state policies
-- Implement real-Postgres concurrency tests (100 SOS vs 1 ambulance, concurrent idempotency, accept vs expiry race, override vs accept race, cancel vs allocation race, forced deadlock retry)
+### Phase 3: Global Healthcare Design System & Shared UI Primitives
+- Implement Light & Dark theme color tokens (`#1F5FBF`, `#B3261E`, `#1B7F3B`, `#8A5A00`, `#0F766E`, `#0B2545`, `#F4F7FB` / `#0B1220`, `#111C2E`, `#172438`, `#60A5FA`, `#F87171`, `#4ADE80`, `#FBBF24`, `#2DD4BF`) verifying WCAG 2.2 AA foreground/background contrast.
+- Implement Devanagari-ready sans typography (`Inter`, `Noto Sans Devanagari` / system fallback — safe for offline sandbox builds).
+- Build reusable UI component library under `apps/web/src/components/ui/` (`Button`, `IconButton`, `Input`, `Select`, `Modal`, `ConfirmationDialog`, `StatusBadge`, `EmergencyTypeChip`, `EmergencyCard`, `AlertBanner`, `StatusStepper`, `CountdownRing`, `LocationStatus`, `ConnectionIndicator`, `DataFreshnessBadge`, `EmptyState`, `ErrorState`, `LoadingSkeleton`, `Toast`, `MapContainer` interactive map, `ResponsiveTable`, `Sidebar`, `BottomNavigation`, `PageHeader`, `CapacityStepper`).
+- Centralize human-readable status & emergency category presentation mappings without altering backend enums.
 
-### Phase 4 — Tracking & Real-Time Communication
-- Implement GPS ingestion (`trackingSessionId`, monotonic `sequenceNumber`, Redis latest state, sampled Postgres `AmbulanceLocation` history, 5s interval / 15s stale threshold)
-- Implement Redis GEO updates and freshness checks
-- Implement Socket.IO Gateway with JWT auth, server-verified scoped rooms (`emergency:{id}`, `ambulance:{id}`, `hospital:{id}`, `dispatcher:{scope}`), snapshot reconciliation, and `@socket.io/redis-adapter`
-- Implement Leaflet live maps (`apps/web`) and `react-native-maps` (`apps/mobile`) with explicit stale-data warnings
-- Implement expiring hashed opaque `TrackingToken` links and public `/public/tracking/:token` + web family tracking page
+### Phase 4: Responsiveness, Accessibility & Multilingual (`en` / `hi` / `mr`)
+- Implement `en` (English), `hi` (Hindi), `mr` (Marathi) translations in both `apps/web` (`localStorage` persisted) and `apps/mobile` (`SecureStore` persisted).
+- Enforce `48x48dp` critical touch targets, `8dp` separation, Lucide SVG icons paired with text labels (no emoji operational icons), skip-to-content link, modal focus trapping + `Esc`, `prefers-reduced-motion`, Light/Dark theme persistence, and zero horizontal overflow across `320px` – `1920px`.
 
-### Phase 5 — Hospital Coordination & Trip Closure
-- Implement structured `PatientObservation` & required facility selection (no AI clinical diagnosis)
-- Implement Hospital Eligibility Chain/Specifications + Ranking Strategies (`LowestEtaHospitalStrategy`, `CapacityAwareHospitalStrategy`)
-- Implement atomic `HospitalReservation` + `HospitalCapacity` accounting (`reserved`, `occupied`, `unavailable`, `total`, reconciliation conflict escalation)
-- Implement Hospital staff accept/reject + acknowledgment deadline expiry + rerouting/escalation
-- Implement explicit Crew/Hospital `arrive-pickup`, `pickup`, `arrive-hospital`, `handover`, and idempotent atomic `Trip` completion
+### Phase 5: Reliability & Optimization
+- Socket.IO real-time integration across Web `/sos`, `/crew`, `/hospital`, `/dispatcher` with reconnect snapshot reconciliation & polling fallback.
+- Mobile Crew offline GPS buffer queue preserving original `deviceTimestamp` and monotonic `sequenceNumber` without overriding newer coordinates.
+- Lazy-loading Leaflet maps, debounced audit/table filters, cleanup of timers & sockets on unmount.
 
-### Phase 6 — Reliability & Asynchronous Processing
-- Complete `OutboxEvent` polling/claim publisher (`SKIP LOCKED`, abandoned-claim recovery)
-- Complete BullMQ queues separated by workload (`dispatch-critical`, `hospital-deadlines`, `notifications`, `maintenance`) with `ProcessedEvent` idempotent consumer guards
-- Implement periodic recovery scans for missed reservation/hospital expirations
-- Implement Notification adapters (`Mock`, `InApp`, `Sms/Twilio`, `Push/Expo`) via Factory + Proxy (timeout/circuit breaker/redaction)
-- Implement failure recovery tests (crash before outbox publish, worker restart before ack, Redis outage & recovery)
-
-### Phase 7 — Horizontal Scaling
-- Configure Nginx reverse proxy / load balancer (WebSocket upgrade + sticky session or WebSocket-only mode documented)
-- Run multiple `apps/api` and `apps/worker` replicas via Docker Compose
-- Verify Socket.IO cross-replica delivery via Redis adapter
-- Verify distributed concurrency invariants across multiple API + worker processes
-
-### Phase 8 — Observability, Simulation Playground & Load Testing
-- Implement Prometheus metrics (`/api/v1/metrics`), OpenTelemetry tracing hooks, Grafana dashboards, and operational runbooks
-- Implement dev-only `Simulation` module & dashboard supporting all 12 required educational scenarios and invariant assertions
-- Implement Playwright E2E tests and k6 + Socket.IO load tests; capture real benchmarks in `docs/benchmarks/`
-
-### Phase 9 — Final Verification & Complete Educational Deliverables
-- Complete `PROJECT_GUIDE.md` (Chapters 1–17), `docs/learning/*`, `docs/patterns/*`, all 15 ADRs, and syllabus traceability
-- Execute full test suite, linter, typecheck, build, E2E, and invariant checks
-- Produce final verification report with observed outputs only
-
+### Phase 6: Regression Testing, E2E Verification & Complete Documentation Alignment
+- Add Jest regression tests for OTP expiry/attempts/cooldown, cancellation tracking-token revocation, `patient-not-found`, `breakdown`, `CLOSE_PATIENT_NOT_FOUND` / `CLOSE_UNFULFILLED`, facility updates, and audit filters.
+- Run Playwright end-to-end tests + multi-viewport responsiveness checks (`320px`, `768px`, `1440px`) + theme & language switching + accessibility assertions, capturing representative screenshots.
+- Produce all required deliverables:
+  - `docs/UI_UX_DESIGN_SYSTEM.md`
+  - `docs/ARCHITECTURE_ALIGNMENT.md` (with updated Mermaid diagrams aligned to code)
+  - `docs/TEST_REPORT.md`
+  - `docs/CHANGE_SUMMARY.md`
+  - Updated `docs/KNOWN_LIMITATIONS.md`, `docs/PROGRESS.md`, `docs/REQUIREMENTS_TRACEABILITY.md`, `PROJECT_GUIDE.md`, and run `pnpm docs:generate` + `pnpm docs:verify`.

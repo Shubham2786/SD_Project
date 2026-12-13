@@ -15,6 +15,9 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Role } from '@smart-ambulance/types';
+import { Prisma } from '@smart-ambulance/database';
+import { updateOperationalConfigSchema } from '@smart-ambulance/validation';
+import { ApiErrorCode } from '@smart-ambulance/types';
 import * as argon2 from 'argon2';
 import { RequestWithCorrelation } from '../../common/interceptors/correlation-id.interceptor';
 import { AuditService } from '../audit/audit.module';
@@ -191,8 +194,71 @@ export class UsersController {
   }
 }
 
+@ApiTags('configuration')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Controller('configuration')
+export class OperationalConfigurationController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
+
+  @Get()
+  @Roles(Role.ADMIN, Role.DISPATCHER)
+  @ApiOperation({ summary: 'List operational configuration settings' })
+  public async list() {
+    const rows = await this.prisma.operationalConfiguration.findMany({
+      orderBy: { key: 'asc' },
+    });
+    return { items: rows };
+  }
+
+  @Patch(':key')
+  @Roles(Role.ADMIN)
+  @ApiOperation({ summary: 'Update an operational configuration key (Admin only)' })
+  public async upsert(
+    @Param('key') key: string,
+    @Body() body: unknown,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Req() req: RequestWithCorrelation,
+  ) {
+    const parsed = updateOperationalConfigSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        errorCode: ApiErrorCode.VALIDATION_ERROR,
+        message: parsed.error.issues.map((i) => i.message).join('; '),
+      });
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const row = await tx.operationalConfiguration.upsert({
+        where: { key },
+        update: {
+          value: parsed.data.value as Prisma.InputJsonValue,
+          ...(parsed.data.description ? { description: parsed.data.description } : {}),
+        },
+        create: {
+          key,
+          value: parsed.data.value as Prisma.InputJsonValue,
+          description: parsed.data.description ?? `Configured setting ${key}`,
+        },
+      });
+      await this.audit.recordInTx(tx, {
+        actorId: actor.id,
+        actorRole: actor.roles[0] ?? Role.ADMIN,
+        action: 'OPERATIONAL_CONFIG_UPDATED',
+        resourceType: 'OPERATIONAL_CONFIGURATION',
+        resourceId: key,
+        correlationId: req.correlationId ?? 'unknown',
+        metadata: { value: parsed.data.value },
+      });
+      return row;
+    });
+  }
+}
+
 @Module({
-  controllers: [UsersController],
+  controllers: [UsersController, OperationalConfigurationController],
   providers: [UsersService],
   exports: [UsersService],
 })

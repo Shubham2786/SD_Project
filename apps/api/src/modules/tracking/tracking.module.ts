@@ -32,7 +32,7 @@ import {
 } from '@nestjs/websockets';
 import { AppEnvConfig } from '@smart-ambulance/config';
 import { PublicTrackingView } from '@smart-ambulance/contracts';
-import { estimateApproximateEtaSeconds, haversineDistanceKm } from '@smart-ambulance/domain';
+import { EmergencyStateMachine, estimateApproximateEtaSeconds, haversineDistanceKm } from '@smart-ambulance/domain';
 import {
   ApiErrorCode,
   EmergencyStatus,
@@ -169,7 +169,12 @@ export class TrackingService {
       },
     });
 
-    if (!record || record.revokedAt !== null || record.expiresAt.getTime() <= Date.now()) {
+    if (
+      !record ||
+      record.revokedAt !== null ||
+      record.expiresAt.getTime() <= Date.now() ||
+      EmergencyStateMachine.isTerminal(record.emergency.status as EmergencyStatus)
+    ) {
       throw new NotFoundException('Tracking link is invalid, expired, or revoked');
     }
 

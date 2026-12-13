@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Inject,
   Injectable,
@@ -8,14 +9,15 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { AppEnvConfig } from '@smart-ambulance/config';
 import { AuthTokenResponse, AuthUserView } from '@smart-ambulance/contracts';
-import { ApiErrorCode, Role } from '@smart-ambulance/types';
-import { LoginInput, RegisterInput } from '@smart-ambulance/validation';
+import { ApiErrorCode, NotificationChannel, Role } from '@smart-ambulance/types';
+import { LoginInput, OtpRequestInput, OtpVerifyInput, RegisterInput } from '@smart-ambulance/validation';
 import * as argon2 from 'argon2';
-import { createHash, randomBytes, randomUUID } from 'crypto';
+import { createHash, randomBytes, randomInt, randomUUID } from 'crypto';
 import Redis from 'ioredis';
 import { AuditService } from '../audit/audit.module';
 import { APP_CONFIG } from '../configuration/configuration.module';
 import { PrismaService, REDIS_CACHE } from '../database/persistence.module';
+import { NotificationAdapterFactory } from '../integrations/integrations.module';
 
 function hashToken(raw: string): string {
   return createHash('sha256').update(raw).digest('hex');
@@ -30,9 +32,237 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
     private readonly auditService: AuditService,
+    private readonly notificationFactory: NotificationAdapterFactory,
     @Inject(APP_CONFIG) private readonly config: AppEnvConfig,
     @Inject(REDIS_CACHE) private readonly cacheRedis: Redis,
   ) {}
+
+  private normalizePhone(raw: string): string {
+    return raw.replace(/[\s()-]/g, '').trim();
+  }
+
+  public async requestOtp(
+    input: OtpRequestInput,
+    clientIp: string,
+    correlationId: string,
+  ): Promise<{
+    challengeId: string;
+    phone: string;
+    expiresInSeconds: number;
+    resendCooldownSeconds: number;
+    mockSmsDelivery: boolean;
+    devOtpPreview?: string;
+  }> {
+    const phone = this.normalizePhone(input.phone);
+    await this.checkLoginRateLimit(`otp:${phone}`, clientIp);
+
+    const latest = await this.prisma.otpChallenge.findFirst({
+      where: { phone, consumedAt: null },
+      orderBy: { createdAt: 'desc' },
+    });
+    const cooldownSeconds = 30;
+    if (latest) {
+      const elapsedSec = Math.floor((Date.now() - latest.createdAt.getTime()) / 1000);
+      if (elapsedSec < cooldownSeconds) {
+        const remaining = cooldownSeconds - elapsedSec;
+        throw new BadRequestException({
+          errorCode: ApiErrorCode.RATE_LIMITED,
+          message: `Please wait ${remaining}s before requesting another OTP code.`,
+        });
+      }
+    }
+
+    const code = String(randomInt(100000, 1000000));
+    const codeHash = hashToken(`${phone}:${code}`);
+    const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
+
+    const challenge = await this.prisma.otpChallenge.create({
+      data: {
+        phone,
+        codeHash,
+        purpose: input.purpose,
+        attempts: 0,
+        maxAttempts: 5,
+        expiresAt,
+      },
+    });
+
+    const adapter = this.notificationFactory.getAdapter(NotificationChannel.SMS);
+    await adapter.send({
+      logicalId: `otp-${challenge.id}`,
+      channel: NotificationChannel.SMS,
+      recipientAddress: phone,
+      title: 'Verification Code',
+      safeBody: 'Your Smart Ambulance verification code is valid for 5 minutes.',
+    });
+
+    await this.auditService.recordStandalone({
+      actorId: null,
+      actorRole: 'ANONYMOUS',
+      action: 'AUTH_OTP_REQUESTED',
+      resourceType: 'OTP_CHALLENGE',
+      resourceId: challenge.id,
+      correlationId,
+      metadata: { phoneSuffix: phone.slice(-4), purpose: input.purpose },
+    });
+
+    return {
+      challengeId: challenge.id,
+      phone,
+      expiresInSeconds: 300,
+      resendCooldownSeconds: cooldownSeconds,
+      mockSmsDelivery: this.config.NOTIFICATION_PROVIDER === 'mock',
+      ...(this.config.NODE_ENV === 'development' ? { devOtpPreview: code } : {}),
+    };
+  }
+
+  public async verifyOtp(
+    input: OtpVerifyInput,
+    clientIp: string,
+    correlationId: string,
+  ): Promise<AuthTokenResponse> {
+    const phone = this.normalizePhone(input.phone);
+    await this.checkLoginRateLimit(`otp-verify:${phone}`, clientIp);
+
+    const challenge = await this.prisma.otpChallenge.findFirst({
+      where: { phone, consumedAt: null },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (!challenge) {
+      throw new UnauthorizedException({
+        errorCode: ApiErrorCode.UNAUTHORIZED,
+        message: 'No active OTP request found. Please request a new code.',
+      });
+    }
+    if (challenge.expiresAt.getTime() <= Date.now()) {
+      throw new UnauthorizedException({
+        errorCode: ApiErrorCode.UNAUTHORIZED,
+        message: 'This OTP code has expired. Please request a new code.',
+      });
+    }
+    if (challenge.attempts >= challenge.maxAttempts) {
+      throw new UnauthorizedException({
+        errorCode: ApiErrorCode.UNAUTHORIZED,
+        message: 'Too many invalid OTP attempts. Please request a new code.',
+      });
+    }
+
+    const expectedHash = hashToken(`${phone}:${input.code.trim()}`);
+    if (expectedHash !== challenge.codeHash) {
+      await this.prisma.otpChallenge.update({
+        where: { id: challenge.id },
+        data: { attempts: { increment: 1 } },
+      });
+      await this.auditService.recordStandalone({
+        actorId: null,
+        actorRole: 'ANONYMOUS',
+        action: 'AUTH_OTP_FAILED',
+        resourceType: 'OTP_CHALLENGE',
+        resourceId: challenge.id,
+        correlationId,
+        metadata: { phoneSuffix: phone.slice(-4), attempt: challenge.attempts + 1 },
+      });
+      throw new UnauthorizedException({
+        errorCode: ApiErrorCode.UNAUTHORIZED,
+        message: `Invalid OTP code (${challenge.maxAttempts - challenge.attempts - 1} attempt(s) remaining).`,
+      });
+    }
+
+    const existingUser = await this.prisma.user.findFirst({
+      where: { phone },
+      include: {
+        roles: true,
+        crewAssignments: { where: { endedAt: null }, take: 1 },
+      },
+    });
+
+    const user = await this.prisma.$transaction(async (tx) => {
+      await tx.otpChallenge.update({
+        where: { id: challenge.id },
+        data: { consumedAt: new Date() },
+      });
+
+      if (existingUser) {
+        if (input.emergencyContact) {
+          const profile = await tx.patientProfile.upsert({
+            where: { userId: existingUser.id },
+            update: {},
+            create: { userId: existingUser.id },
+          });
+          await tx.emergencyContact.create({
+            data: {
+              patientProfileId: profile.id,
+              name: input.emergencyContact.name,
+              relationship: input.emergencyContact.relationship,
+              phone: input.emergencyContact.phone,
+            },
+          });
+        }
+        await this.auditService.recordInTx(tx, {
+          actorId: existingUser.id,
+          actorRole: (existingUser.roles[0]?.role as Role) ?? Role.PATIENT,
+          action: 'AUTH_OTP_LOGIN_SUCCESS',
+          resourceType: 'USER',
+          resourceId: existingUser.id,
+          correlationId,
+        });
+        return existingUser;
+      }
+
+      const placeholderPassword = await argon2.hash(randomBytes(24).toString('hex'), {
+        type: argon2.argon2id,
+      });
+      const digits = phone.replace(/\D/g, '') || randomUUID().slice(0, 8);
+      const created = await tx.user.create({
+        data: {
+          email: `caller.${digits}.${randomUUID().slice(0, 4)}@otp.local`,
+          passwordHash: placeholderPassword,
+          fullName: input.fullName?.trim() || 'Caller',
+          phone,
+          roles: { create: [{ role: Role.PATIENT }] },
+          patientProfile: {
+            create: input.emergencyContact
+              ? {
+                  emergencyContacts: {
+                    create: [
+                      {
+                        name: input.emergencyContact.name,
+                        relationship: input.emergencyContact.relationship,
+                        phone: input.emergencyContact.phone,
+                      },
+                    ],
+                  },
+                }
+              : {},
+          },
+        },
+        include: {
+          roles: true,
+          crewAssignments: { where: { endedAt: null }, take: 1 },
+        },
+      });
+
+      await this.auditService.recordInTx(tx, {
+        actorId: created.id,
+        actorRole: Role.PATIENT,
+        action: 'AUTH_OTP_REGISTER_PATIENT',
+        resourceType: 'USER',
+        resourceId: created.id,
+        correlationId,
+      });
+      return created;
+    });
+
+    if (!user.isActive) {
+      throw new UnauthorizedException({
+        errorCode: ApiErrorCode.UNAUTHORIZED,
+        message: 'Account is deactivated; contact system administrator',
+      });
+    }
+
+    return this.issueTokensForUser(user, randomUUID());
+  }
 
   public async registerPatient(
     input: RegisterInput,

@@ -34,6 +34,16 @@ export interface AuthTokenResponse {
   expiresInSeconds: number;
 }
 
+export interface PatientObservationSummaryView {
+  patientAgeEstimate: number | null;
+  patientGenderHint: string | null;
+  observedSymptoms: string[];
+  requiredFacilities: string[];
+  requiredResourceType: string;
+  notes: string | null;
+  createdAt: string;
+}
+
 export interface EmergencyView {
   id: string;
   callerId: string;
@@ -48,6 +58,12 @@ export interface EmergencyView {
   locationSource: LocationSource;
   addressOrLandmark: string | null;
   description: string | null;
+  patientNameHint?: string | null;
+  callerPhone?: string | null;
+  familyContactPhone?: string | null;
+  forSomeoneElse?: boolean;
+  patientNotFoundReported?: boolean;
+  patientNotFoundReason?: string | null;
   requiredCapabilities: string[];
   escalationRequired: boolean;
   escalationReason: string | null;
@@ -58,6 +74,7 @@ export interface EmergencyView {
   activeAssignment: AssignmentSummaryView | null;
   activeHospitalReservation: HospitalReservationView | null;
   trip: TripSummaryView | null;
+  latestObservation?: PatientObservationSummaryView | null;
   createdAt: string;
   updatedAt: string;
 }

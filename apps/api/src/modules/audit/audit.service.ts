@@ -60,11 +60,30 @@ export class AuditService {
     page: number;
     pageSize: number;
     emergencyId?: string;
+    actorId?: string;
     action?: string;
+    outcome?: string;
+    from?: string;
+    to?: string;
   }) {
     const where: Prisma.AuditEventWhereInput = {};
     if (params.emergencyId) where.emergencyId = params.emergencyId;
-    if (params.action) where.action = params.action;
+    if (params.actorId) where.actorId = params.actorId;
+    if (params.action) {
+      where.action = { contains: params.action, mode: 'insensitive' };
+    }
+    if (params.outcome) {
+      where.OR = [
+        { overrideReason: { contains: params.outcome, mode: 'insensitive' } },
+        { action: { contains: params.outcome, mode: 'insensitive' } },
+      ];
+    }
+    if (params.from || params.to) {
+      where.createdAt = {
+        ...(params.from ? { gte: new Date(params.from) } : {}),
+        ...(params.to ? { lte: new Date(params.to) } : {}),
+      };
+    }
 
     const skip = (params.page - 1) * params.pageSize;
     const [items, total] = await Promise.all([

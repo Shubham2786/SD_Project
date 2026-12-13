@@ -26,6 +26,7 @@ model User {
   calledEmergencies Emergency[]      @relation("CallerEmergencies")
   notifications     Notification[]
 
+  @@index([phone])
   @@map("users")
 }
 
@@ -239,6 +240,11 @@ model Emergency {
   connectivityLost           Boolean   @default(false) @map("connectivity_lost")
   manualCoordinationRequired Boolean   @default(false) @map("manual_coordination_required")
   suspectedDuplicateOfId     String?   @map("suspected_duplicate_of_id") @db.Uuid
+  callerPhone                String?   @map("caller_phone")
+  familyContactPhone         String?   @map("family_contact_phone")
+  forSomeoneElse             Boolean   @default(false) @map("for_someone_else")
+  patientNotFoundReported    Boolean   @default(false) @map("patient_not_found_reported")
+  patientNotFoundReason      String?   @map("patient_not_found_reason")
   createdAt                  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt                  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
   completedAt                DateTime? @map("completed_at") @db.Timestamptz(3)
@@ -517,5 +523,20 @@ model OperationalConfiguration {
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("operational_configurations")
+}
+
+model OtpChallenge {
+  id          String    @id @default(uuid()) @db.Uuid
+  phone       String
+  codeHash    String    @map("code_hash")
+  purpose     String    @default("CALLER_AUTH")
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(5) @map("max_attempts")
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
+  consumedAt  DateTime? @map("consumed_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([phone, createdAt(sort: Desc)])
+  @@map("otp_challenges")
 }
 

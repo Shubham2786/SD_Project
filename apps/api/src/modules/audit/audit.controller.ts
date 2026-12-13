@@ -18,13 +18,21 @@ export class AuditController {
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
     @Query('emergencyId') emergencyId?: string,
+    @Query('actorId') actorId?: string,
     @Query('action') action?: string,
+    @Query('outcome') outcome?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
   ) {
     return this.auditService.listEvents({
       page: Math.max(1, Number(page) || 1),
       pageSize: Math.min(100, Math.max(1, Number(pageSize) || 25)),
-      emergencyId,
-      action,
+      emergencyId: emergencyId || undefined,
+      actorId: actorId || undefined,
+      action: action || undefined,
+      outcome: outcome || undefined,
+      from: from || undefined,
+      to: to || undefined,
     });
   }
 }

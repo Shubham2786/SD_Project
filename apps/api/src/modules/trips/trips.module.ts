@@ -435,6 +435,209 @@ export class TripsService {
     );
   }
 
+  /**
+   * Audited crew report when patient cannot be located at pickup site.
+   * Escalates case to dispatcher for verified closure (`CLOSE_PATIENT_NOT_FOUND`).
+   */
+  public async reportPatientNotFound(
+    tripId: string,
+    expectedVersion: number,
+    reason: string,
+    actor: AuthenticatedUser,
+    correlationId: string,
+  ) {
+    if (!reason || reason.trim().length < 5) {
+      throw new BadRequestException('A clear reason (min 5 characters) is required');
+    }
+    const pre = await this.prisma.trip.findUnique({ where: { id: tripId } });
+    if (!pre) throw new NotFoundException('Trip not found');
+    const allowed = await this.authPolicy.canAccessEmergency(actor, pre.emergencyId);
+    if (!allowed) throw new ForbiddenException('Not authorized for this trip');
+
+    return executeInTransaction(this.prisma, async (tx) => {
+      await lockRowsInOrder(tx, 'emergencies', [pre.emergencyId]);
+      await lockRowsInOrder(tx, 'trips', [tripId]);
+
+      const trip = await tx.trip.findUniqueOrThrow({ where: { id: tripId } });
+      if (trip.version !== expectedVersion) {
+        throw new DomainConflictException(
+          ApiErrorCode.VERSION_CONFLICT,
+          `Trip version mismatch: expected ${expectedVersion}, actual ${trip.version}`,
+        );
+      }
+      const emg = await tx.emergency.findUniqueOrThrow({ where: { id: trip.emergencyId } });
+      if (emg.status !== EmergencyStatus.ARRIVED_AT_PICKUP) {
+        throw new DomainConflictException(
+          ApiErrorCode.STATE_TRANSITION_CONFLICT,
+          `Patient not found can only be reported when ARRIVED_AT_PICKUP (current: ${emg.status})`,
+        );
+      }
+
+      const updatedEmg = await tx.emergency.update({
+        where: { id: emg.id },
+        data: {
+          patientNotFoundReported: true,
+          patientNotFoundReason: reason.trim(),
+          escalationRequired: true,
+          manualCoordinationRequired: true,
+          escalationReason: `PATIENT_NOT_FOUND reported by crew: ${reason.trim()}`,
+          escalatedAt: new Date(),
+          version: { increment: 1 },
+        },
+      });
+
+      await this.audit.recordInTx(tx, {
+        actorId: actor.id,
+        actorRole: Role.CREW,
+        action: 'TRIP_PATIENT_NOT_FOUND_REPORTED',
+        resourceType: 'TRIP',
+        resourceId: tripId,
+        emergencyId: emg.id,
+        correlationId,
+        overrideReason: reason.trim(),
+      });
+
+      await this.outbox.enqueueInTx(tx, {
+        eventType: 'PatientNotFoundReported',
+        aggregateType: 'EMERGENCY',
+        aggregateId: emg.id,
+        payload: { emergencyId: emg.id, tripId, reason: reason.trim(), version: updatedEmg.version },
+      });
+
+      return { emergencyId: emg.id, patientNotFoundReported: true };
+    });
+  }
+
+  /**
+   * Audited breakdown workflow during an active trip.
+   * Marks ambulance OUT_OF_SERVICE, aborts assignment, and safely re-queues (pre-pickup) or escalates (post-pickup).
+   */
+  public async reportBreakdown(
+    tripId: string,
+    expectedVersion: number,
+    reason: string,
+    actor: AuthenticatedUser,
+    correlationId: string,
+  ) {
+    if (!reason || reason.trim().length < 5) {
+      throw new BadRequestException('A breakdown reason (min 5 characters) is required');
+    }
+    const pre = await this.prisma.trip.findUnique({ where: { id: tripId } });
+    if (!pre) throw new NotFoundException('Trip not found');
+    const allowed = await this.authPolicy.canAccessEmergency(actor, pre.emergencyId);
+    if (!allowed) throw new ForbiddenException('Not authorized for this trip');
+
+    const actorRole = actor.roles.includes(Role.DISPATCHER) ? Role.DISPATCHER : Role.CREW;
+
+    return executeInTransaction(this.prisma, async (tx) => {
+      await lockRowsInOrder(tx, 'emergencies', [pre.emergencyId]);
+      await lockRowsInOrder(tx, 'ambulances', [pre.ambulanceId]);
+      await lockRowsInOrder(tx, 'ambulance_assignments', [pre.assignmentId]);
+      await lockRowsInOrder(tx, 'trips', [tripId]);
+
+      const trip = await tx.trip.findUniqueOrThrow({ where: { id: tripId } });
+      if (trip.version !== expectedVersion) {
+        throw new DomainConflictException(
+          ApiErrorCode.VERSION_CONFLICT,
+          `Trip version mismatch: expected ${expectedVersion}, actual ${trip.version}`,
+        );
+      }
+
+      const emg = await tx.emergency.findUniqueOrThrow({ where: { id: trip.emergencyId } });
+      const amb = await tx.ambulance.findUniqueOrThrow({ where: { id: trip.ambulanceId } });
+      const assign = await tx.ambulanceAssignment.findUniqueOrThrow({ where: { id: trip.assignmentId } });
+
+      AmbulanceStateMachine.assertTransition(
+        amb.status as AmbulanceStatus,
+        AmbulanceStatus.OUT_OF_SERVICE,
+        actorRole,
+      );
+      await tx.ambulance.update({
+        where: { id: amb.id },
+        data: { status: AmbulanceStatus.OUT_OF_SERVICE, version: { increment: 1 } },
+      });
+
+      const now = new Date();
+      const afterPickup = EmergencyStateMachine.isAfterPickup(emg.status as EmergencyStatus);
+
+      if (!afterPickup && !EmergencyStateMachine.isTerminal(emg.status as EmergencyStatus)) {
+        assertTransition(
+          'Assignment',
+          ASSIGNMENT_TRANSITIONS,
+          assign.status as AssignmentStatus,
+          AssignmentStatus.ABORTED_BREAKDOWN,
+          actorRole,
+        );
+        await tx.ambulanceAssignment.update({
+          where: { id: assign.id },
+          data: {
+            status: AssignmentStatus.ABORTED_BREAKDOWN,
+            releasedAt: now,
+            reason: reason.trim(),
+            version: { increment: 1 },
+          },
+        });
+        EmergencyStateMachine.assertTransition(
+          emg.status as EmergencyStatus,
+          EmergencyStatus.QUEUED,
+          'SYSTEM',
+        );
+        const updatedEmg = await tx.emergency.update({
+          where: { id: emg.id },
+          data: {
+            status: EmergencyStatus.QUEUED,
+            escalationRequired: true,
+            escalationReason: `Vehicle breakdown reported before pickup (${amb.callSign}): ${reason.trim()}`,
+            escalatedAt: now,
+            version: { increment: 1 },
+          },
+        });
+        await tx.emergencyStateHistory.create({
+          data: {
+            emergencyId: emg.id,
+            fromState: emg.status,
+            toState: EmergencyStatus.QUEUED,
+            actorId: actor.id,
+            actorRole,
+            reason: `Breakdown: ${reason.trim()}`,
+            version: updatedEmg.version,
+          },
+        });
+      } else {
+        await tx.emergency.update({
+          where: { id: emg.id },
+          data: {
+            escalationRequired: true,
+            manualCoordinationRequired: true,
+            escalationReason: `Vehicle breakdown reported after pickup (${amb.callSign}): ${reason.trim()}`,
+            escalatedAt: now,
+            version: { increment: 1 },
+          },
+        });
+      }
+
+      await this.audit.recordInTx(tx, {
+        actorId: actor.id,
+        actorRole,
+        action: 'TRIP_VEHICLE_BREAKDOWN',
+        resourceType: 'TRIP',
+        resourceId: tripId,
+        emergencyId: emg.id,
+        correlationId,
+        overrideReason: reason.trim(),
+      });
+
+      await this.outbox.enqueueInTx(tx, {
+        eventType: 'VehicleBreakdownReported',
+        aggregateType: 'EMERGENCY',
+        aggregateId: emg.id,
+        payload: { emergencyId: emg.id, tripId, ambulanceId: amb.id, afterPickup },
+      });
+
+      return { emergencyId: emg.id, ambulanceStatus: AmbulanceStatus.OUT_OF_SERVICE, afterPickup };
+    });
+  }
+
   private async transitionTripStep(
     tripId: string,
     expectedVersion: number,
@@ -647,6 +850,50 @@ export class TripsController {
     return this.tripsService.completeTrip(
       id,
       parsed.data.expectedVersion,
+      actor,
+      req.correlationId ?? 'unknown',
+    );
+  }
+
+  @Post(':id/report-patient-not-found')
+  @Roles(Role.CREW)
+  @ApiOperation({ summary: 'Report patient not found at pickup site (escalates to dispatcher)' })
+  public reportPatientNotFound(
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Req() req: RequestWithCorrelation,
+  ) {
+    const parsed = versionedActionSchema.safeParse(body);
+    if (!parsed.success || !parsed.data.reason) {
+      throw new BadRequestException('expectedVersion and reason (min 3 chars) are required');
+    }
+    return this.tripsService.reportPatientNotFound(
+      id,
+      parsed.data.expectedVersion,
+      parsed.data.reason,
+      actor,
+      req.correlationId ?? 'unknown',
+    );
+  }
+
+  @Post(':id/report-breakdown')
+  @Roles(Role.CREW, Role.DISPATCHER)
+  @ApiOperation({ summary: 'Report ambulance breakdown during trip and release/escalate safely' })
+  public reportBreakdown(
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Req() req: RequestWithCorrelation,
+  ) {
+    const parsed = versionedActionSchema.safeParse(body);
+    if (!parsed.success || !parsed.data.reason) {
+      throw new BadRequestException('expectedVersion and reason (min 3 chars) are required');
+    }
+    return this.tripsService.reportBreakdown(
+      id,
+      parsed.data.expectedVersion,
+      parsed.data.reason,
       actor,
       req.correlationId ?? 'unknown',
     );

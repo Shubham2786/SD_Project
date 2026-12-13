@@ -18,7 +18,12 @@ import { HospitalCapacityBucketView } from '@smart-ambulance/contracts';
 import { executeInTransaction, lockRowsInOrder } from '@smart-ambulance/database';
 import { computeAvailableCapacity } from '@smart-ambulance/domain';
 import { ApiErrorCode, HospitalResourceType, Role } from '@smart-ambulance/types';
-import { updateHospitalCapacitySchema, UpdateHospitalCapacityInput } from '@smart-ambulance/validation';
+import {
+  updateHospitalCapacitySchema,
+  UpdateHospitalCapacityInput,
+  updateHospitalFacilitiesSchema,
+  UpdateHospitalFacilitiesInput,
+} from '@smart-ambulance/validation';
 import { DomainConflictException } from '../../common/filters/global-exception.filter';
 import { RequestWithCorrelation } from '../../common/interceptors/correlation-id.interceptor';
 import { AuditService } from '../audit/audit.module';
@@ -268,6 +273,41 @@ export class HospitalsService {
       lastUpdatedAt: u.lastUpdatedAt.toISOString(),
     };
   }
+
+  public async updateFacilities(
+    hospitalId: string,
+    input: UpdateHospitalFacilitiesInput,
+    actor: AuthenticatedUser,
+    correlationId: string,
+  ) {
+    const hospital = await this.prisma.hospital.findUnique({ where: { id: hospitalId } });
+    if (!hospital) throw new NotFoundException('Hospital not found');
+
+    const normalized = [...new Set(input.facilities.map((f) => f.trim().toUpperCase()).filter(Boolean))];
+    await this.prisma.$transaction(async (tx) => {
+      await tx.hospitalFacility.deleteMany({ where: { hospitalId } });
+      if (normalized.length > 0) {
+        await tx.hospitalFacility.createMany({
+          data: normalized.map((facility) => ({ hospitalId, facility })),
+        });
+      }
+      await tx.hospital.update({
+        where: { id: hospitalId },
+        data: { updatedAt: new Date() },
+      });
+      await this.audit.recordInTx(tx, {
+        actorId: actor.id,
+        actorRole: actor.roles[0] ?? Role.HOSPITAL_STAFF,
+        action: 'HOSPITAL_FACILITIES_UPDATED',
+        resourceType: 'HOSPITAL',
+        resourceId: hospitalId,
+        correlationId,
+        metadata: { facilities: normalized },
+      });
+    });
+
+    return { hospitalId, facilities: normalized, updatedAt: new Date().toISOString() };
+  }
 }
 
 @ApiTags('hospitals')
@@ -327,6 +367,33 @@ export class HospitalsController {
       });
     }
     return this.hospitalsService.updateCapacity(
+      hospitalId,
+      parsed.data,
+      actor,
+      req.correlationId ?? 'unknown',
+    );
+  }
+
+  @Patch(':id/facilities')
+  @Roles(Role.HOSPITAL_STAFF, Role.ADMIN, Role.DISPATCHER)
+  @ApiOperation({ summary: 'Update partner-reported hospital facilities' })
+  public updateFacilities(
+    @Param('id') hospitalId: string,
+    @Body() body: unknown,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Req() req: RequestWithCorrelation,
+  ) {
+    if (!this.authPolicy.canAccessHospital(actor, hospitalId)) {
+      throw new ForbiddenException('Not authorized to manage this hospital facilities');
+    }
+    const parsed = updateHospitalFacilitiesSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        errorCode: ApiErrorCode.VALIDATION_ERROR,
+        message: parsed.error.issues.map((i) => i.message).join('; '),
+      });
+    }
+    return this.hospitalsService.updateFacilities(
       hospitalId,
       parsed.data,
       actor,

@@ -48,6 +48,9 @@ function computeSosPayloadHash(input: CreateSosInput): string {
     description: input.description ?? null,
     patientId: input.patientId ?? null,
     patientNameHint: input.patientNameHint ?? null,
+    callerPhone: input.callerPhone ?? null,
+    familyContactPhone: input.familyContactPhone ?? null,
+    forSomeoneElse: Boolean(input.forSomeoneElse),
     requiredCapabilities: [...input.requiredCapabilities].sort(),
   });
   return createHash('sha256').update(canonical).digest('hex');
@@ -100,6 +103,10 @@ export class EmergenciesService {
     }
 
     const basePriority = getBasePriorityForCategory(input.emergencyType);
+    const callerRecord = await this.prisma.user.findUnique({
+      where: { id: actor.id },
+      select: { phone: true },
+    });
     let patientProfileId: string | null = null;
     if (actor.roles.includes(Role.PATIENT)) {
       const profile = await this.prisma.patientProfile.findUnique({
@@ -151,6 +158,9 @@ export class EmergenciesService {
             addressOrLandmark: input.addressOrLandmark ?? null,
             description: input.description ?? null,
             patientNameHint: input.patientNameHint ?? null,
+            callerPhone: input.callerPhone ?? callerRecord?.phone ?? null,
+            familyContactPhone: input.familyContactPhone ?? null,
+            forSomeoneElse: Boolean(input.forSomeoneElse),
             requiredCapabilities: input.requiredCapabilities,
             suspectedDuplicateOfId: suspectedDuplicate?.id ?? null,
           },
@@ -303,15 +313,20 @@ export class EmergenciesService {
             take: 1,
           },
           trip: true,
+          observations: {
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+          },
         },
       }),
       this.prisma.emergency.count({ where }),
     ]);
 
+    const includeSensitive = !actor.roles.includes(Role.ADMIN) || actor.roles.includes(Role.DISPATCHER);
     const now = new Date();
     const items = rows
       .map((r) => ({
-        view: this.mapToView(r),
+        view: this.mapToView(r, includeSensitive),
         effectivePriority:
           r.status === EmergencyStatus.QUEUED
             ? calculateEffectivePriority(r.basePriority, r.createdAt, now)
@@ -470,6 +485,11 @@ export class EmergenciesService {
           },
         });
 
+        await tx.trackingToken.updateMany({
+          where: { emergencyId, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+
         await tx.emergencyStateHistory.create({
           data: {
             emergencyId,
@@ -590,8 +610,18 @@ export class EmergenciesService {
             version: { increment: 1 },
           },
         });
-      } else if (input.action === 'FORCE_CANCEL' || (input.action === 'RESOLVE_CANCELLATION_REQUEST' && input.approveCancellation)) {
+        await tx.trackingToken.updateMany({
+          where: { emergencyId, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+      } else if (
+        input.action === 'FORCE_CANCEL' ||
+        (input.action === 'RESOLVE_CANCELLATION_REQUEST' && input.approveCancellation) ||
+        input.action === 'CLOSE_PATIENT_NOT_FOUND' ||
+        input.action === 'CLOSE_UNFULFILLED'
+      ) {
         EmergencyStateMachine.assertTransition(currentStatus, EmergencyStatus.CANCELLED, Role.DISPATCHER);
+        const now = new Date();
         const activeAssign = emergency.assignments[0];
         if (activeAssign) {
           await lockRowsInOrder(tx, 'ambulances', [activeAssign.ambulanceId]);
@@ -600,7 +630,7 @@ export class EmergenciesService {
             where: { id: activeAssign.id },
             data: {
               status: AssignmentStatus.OVERRIDDEN,
-              releasedAt: new Date(),
+              releasedAt: now,
               reason: input.reason,
               version: { increment: 1 },
             },
@@ -610,16 +640,57 @@ export class EmergenciesService {
             data: { status: AmbulanceStatus.AVAILABLE, version: { increment: 1 } },
           });
         }
+        const activeTrip = await tx.trip.findUnique({ where: { emergencyId } });
+        if (activeTrip && !['COMPLETED', 'CANCELLED'].includes(activeTrip.status)) {
+          await lockRowsInOrder(tx, 'trips', [activeTrip.id]);
+          await tx.trip.update({
+            where: { id: activeTrip.id },
+            data: { status: 'CANCELLED', version: { increment: 1 } },
+          });
+        }
+        const activeHospRes = emergency.hospitalReservations[0];
+        if (activeHospRes) {
+          const bucket = await tx.hospitalCapacity.findUnique({
+            where: {
+              hospitalId_resourceType: {
+                hospitalId: activeHospRes.hospitalId,
+                resourceType: activeHospRes.resourceType,
+              },
+            },
+          });
+          if (bucket) {
+            await lockRowsInOrder(tx, 'hospital_capacities', [bucket.id]);
+            await tx.hospitalCapacity.update({
+              where: { id: bucket.id },
+              data: { reservedCapacity: { decrement: 1 }, version: { increment: 1 } },
+            });
+          }
+          await lockRowsInOrder(tx, 'hospital_reservations', [activeHospRes.id]);
+          await tx.hospitalReservation.update({
+            where: { id: activeHospRes.id },
+            data: { status: 'RELEASED', releasedAt: now, reason: input.reason, version: { increment: 1 } },
+          });
+        }
+        const reasonPrefix =
+          input.action === 'CLOSE_PATIENT_NOT_FOUND'
+            ? 'PATIENT_NOT_FOUND: '
+            : input.action === 'CLOSE_UNFULFILLED'
+              ? 'UNFULFILLED: '
+              : '';
         await tx.emergency.update({
           where: { id: emergencyId },
           data: {
             status: EmergencyStatus.CANCELLED,
-            cancelledAt: new Date(),
+            cancelledAt: now,
             cancellationRequested: false,
             escalationRequired: false,
-            cancellationReason: input.reason,
+            cancellationReason: `${reasonPrefix}${input.reason}`,
             version: { increment: 1 },
           },
+        });
+        await tx.trackingToken.updateMany({
+          where: { emergencyId, revokedAt: null },
+          data: { revokedAt: now },
         });
       } else if (input.action === 'REASSIGN_AMBULANCE') {
         const activeAssign = emergency.assignments[0];
@@ -648,6 +719,116 @@ export class EmergenciesService {
             escalationRequired: false,
             version: { increment: 1 },
           },
+        });
+      } else if (input.action === 'FORCE_HANDOVER_CLOSURE') {
+        if (!EmergencyStateMachine.isAfterPickup(currentStatus)) {
+          throw new DomainConflictException(
+            ApiErrorCode.STATE_TRANSITION_CONFLICT,
+            'FORCE_HANDOVER_CLOSURE applies only to post-pickup emergencies',
+          );
+        }
+        const now = new Date();
+        const activeAssign = emergency.assignments[0];
+        if (activeAssign) {
+          await lockRowsInOrder(tx, 'ambulances', [activeAssign.ambulanceId]);
+          await lockRowsInOrder(tx, 'ambulance_assignments', [activeAssign.id]);
+          const amb = await tx.ambulance.findUniqueOrThrow({
+            where: { id: activeAssign.ambulanceId },
+            include: { crew: { where: { endedAt: null, isReady: true } } },
+          });
+          await tx.ambulanceAssignment.update({
+            where: { id: activeAssign.id },
+            data: {
+              status: AssignmentStatus.COMPLETED,
+              releasedAt: now,
+              reason: input.reason,
+              version: { increment: 1 },
+            },
+          });
+          await tx.ambulance.update({
+            where: { id: activeAssign.ambulanceId },
+            data: {
+              status: amb.crew.length > 0 ? AmbulanceStatus.AVAILABLE : AmbulanceStatus.OFFLINE,
+              version: { increment: 1 },
+            },
+          });
+        }
+        const activeTrip = await tx.trip.findUnique({ where: { emergencyId } });
+        if (activeTrip) {
+          await lockRowsInOrder(tx, 'trips', [activeTrip.id]);
+          await tx.trip.update({
+            where: { id: activeTrip.id },
+            data: {
+              status: 'COMPLETED',
+              handoverAt: activeTrip.handoverAt ?? now,
+              completedAt: activeTrip.completedAt ?? now,
+              version: { increment: 1 },
+            },
+          });
+          const existingHandover = await tx.handover.findUnique({ where: { tripId: activeTrip.id } });
+          if (!existingHandover) {
+            await tx.handover.create({
+              data: {
+                tripId: activeTrip.id,
+                crewUserId: actor.id,
+                dispatcherOverrideBy: actor.id,
+                notes: `Dispatcher force handover closure: ${input.reason}`,
+              },
+            });
+          } else {
+            await tx.handover.update({
+              where: { id: existingHandover.id },
+              data: { dispatcherOverrideBy: actor.id },
+            });
+          }
+        }
+        const activeHospRes = emergency.hospitalReservations[0];
+        if (activeHospRes) {
+          const bucket = await tx.hospitalCapacity.findUnique({
+            where: {
+              hospitalId_resourceType: {
+                hospitalId: activeHospRes.hospitalId,
+                resourceType: activeHospRes.resourceType,
+              },
+            },
+          });
+          if (bucket) {
+            await lockRowsInOrder(tx, 'hospital_capacities', [bucket.id]);
+            await tx.hospitalCapacity.update({
+              where: { id: bucket.id },
+              data: { reservedCapacity: { decrement: 1 }, version: { increment: 1 } },
+            });
+          }
+          await lockRowsInOrder(tx, 'hospital_reservations', [activeHospRes.id]);
+          await tx.hospitalReservation.update({
+            where: { id: activeHospRes.id },
+            data: { status: 'RELEASED', releasedAt: now, reason: input.reason, version: { increment: 1 } },
+          });
+        }
+        const updated = await tx.emergency.update({
+          where: { id: emergencyId },
+          data: {
+            status: EmergencyStatus.COMPLETED,
+            completedAt: now,
+            escalationRequired: false,
+            cancellationRequested: false,
+            version: { increment: 1 },
+          },
+        });
+        await tx.emergencyStateHistory.create({
+          data: {
+            emergencyId,
+            fromState: currentStatus,
+            toState: EmergencyStatus.COMPLETED,
+            actorId: actor.id,
+            actorRole: Role.DISPATCHER,
+            reason: `Force handover closure: ${input.reason}`,
+            version: updated.version,
+          },
+        });
+        await tx.trackingToken.updateMany({
+          where: { emergencyId, revokedAt: null },
+          data: { revokedAt: now },
         });
       } else if (input.action === 'RESOLVE_CANCELLATION_REQUEST' && !input.approveCancellation) {
         await tx.emergency.update({
@@ -698,10 +879,14 @@ export class EmergenciesService {
           take: 1,
         },
         trip: true,
+        observations: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        },
       },
     });
     if (!row) throw new NotFoundException('Emergency not found');
-    return this.mapToView(row);
+    return this.mapToView(row, true);
   }
 
   private mapToView(row: {
@@ -718,6 +903,12 @@ export class EmergenciesService {
     locationSource: string;
     addressOrLandmark: string | null;
     description: string | null;
+    patientNameHint: string | null;
+    callerPhone: string | null;
+    familyContactPhone: string | null;
+    forSomeoneElse: boolean;
+    patientNotFoundReported: boolean;
+    patientNotFoundReason: string | null;
     requiredCapabilities: string[];
     escalationRequired: boolean;
     escalationReason: string | null;
@@ -761,9 +952,19 @@ export class EmergenciesService {
       handoverAt: Date | null;
       completedAt: Date | null;
     } | null;
-  }): EmergencyView {
+    observations?: Array<{
+      patientAgeEstimate: number | null;
+      patientGenderHint: string | null;
+      observedSymptoms: string[];
+      requiredFacilities: string[];
+      requiredResourceType: string;
+      notes: string | null;
+      createdAt: Date;
+    }>;
+  }, includeSensitive = true): EmergencyView {
     const activeAssign = row.assignments[0];
     const activeRes = row.hospitalReservations[0];
+    const obs = row.observations?.[0];
     return {
       id: row.id,
       callerId: row.callerId,
@@ -778,6 +979,12 @@ export class EmergenciesService {
       locationSource: row.locationSource as LocationSource,
       addressOrLandmark: row.addressOrLandmark,
       description: row.description,
+      patientNameHint: includeSensitive ? row.patientNameHint : null,
+      callerPhone: includeSensitive ? row.callerPhone : null,
+      familyContactPhone: includeSensitive ? row.familyContactPhone : null,
+      forSomeoneElse: row.forSomeoneElse,
+      patientNotFoundReported: row.patientNotFoundReported,
+      patientNotFoundReason: row.patientNotFoundReason,
       requiredCapabilities: row.requiredCapabilities,
       escalationRequired: row.escalationRequired,
       escalationReason: row.escalationReason,
@@ -785,6 +992,18 @@ export class EmergenciesService {
       noAmbulanceAvailable: row.noAmbulanceAvailable,
       hospitalAckOverdue: row.hospitalAckOverdue,
       suspectedDuplicateOfId: row.suspectedDuplicateOfId,
+      latestObservation:
+        includeSensitive && obs
+          ? {
+              patientAgeEstimate: obs.patientAgeEstimate,
+              patientGenderHint: obs.patientGenderHint,
+              observedSymptoms: obs.observedSymptoms,
+              requiredFacilities: obs.requiredFacilities,
+              requiredResourceType: obs.requiredResourceType,
+              notes: obs.notes,
+              createdAt: obs.createdAt.toISOString(),
+            }
+          : null,
       activeAssignment: activeAssign
         ? {
             id: activeAssign.id,

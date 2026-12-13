@@ -224,5 +224,31 @@ describe('Eligibility Chains & Ranking Strategies', () => {
     expect(new LowestEtaHospitalStrategy().rank(hospitals)[0].hospitalId).toBe('h-1');
     expect(new CapacityAwareHospitalStrategy().rank(hospitals)[0].hospitalId).toBe('h-2');
   });
+
+  it('supports audited breakdown requeue and dispatcher closure from ARRIVED_AT_PICKUP', () => {
+    expect(() =>
+      EmergencyStateMachine.assertTransition(
+        EmergencyStatus.ARRIVED_AT_PICKUP,
+        EmergencyStatus.QUEUED,
+        Role.DISPATCHER,
+      ),
+    ).not.toThrow();
+
+    expect(() =>
+      EmergencyStateMachine.assertTransition(
+        EmergencyStatus.ARRIVED_AT_PICKUP,
+        EmergencyStatus.CANCELLED,
+        Role.DISPATCHER,
+      ),
+    ).not.toThrow();
+
+    expect(() =>
+      EmergencyStateMachine.assertTransition(
+        EmergencyStatus.ARRIVED_AT_PICKUP,
+        EmergencyStatus.CANCELLED,
+        Role.PATIENT,
+      ),
+    ).toThrow(InvalidStateTransitionError);
+  });
 });
 

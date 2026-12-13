@@ -421,14 +421,33 @@ export class DispatchService {
           },
         });
 
-        const trip = await tx.trip.create({
-          data: {
-            emergencyId: emergency.id,
-            ambulanceId: ambulance.id,
-            assignmentId: assignment.id,
-            status: TripStatus.CREATED,
-          },
-        });
+        const existingTrip = await tx.trip.findUnique({ where: { emergencyId: emergency.id } });
+        const trip = existingTrip
+          ? await (async () => {
+              await lockRowsInOrder(tx, 'trips', [existingTrip.id]);
+              return tx.trip.update({
+                where: { id: existingTrip.id },
+                data: {
+                  ambulanceId: ambulance.id,
+                  assignmentId: assignment.id,
+                  status: TripStatus.CREATED,
+                  arrivedPickupAt: null,
+                  pickedUpAt: null,
+                  arrivedHospitalAt: null,
+                  handoverAt: null,
+                  completedAt: null,
+                  version: { increment: 1 },
+                },
+              });
+            })()
+          : await tx.trip.create({
+              data: {
+                emergencyId: emergency.id,
+                ambulanceId: ambulance.id,
+                assignmentId: assignment.id,
+                status: TripStatus.CREATED,
+              },
+            });
 
         await this.audit.recordInTx(tx, {
           actorId: actor.id,

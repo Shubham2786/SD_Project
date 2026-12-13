@@ -1,6 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 import { create } from 'zustand';
-import { AuthUserView } from '@smart-ambulance/contracts';
+import { AuthTokenResponse, AuthUserView } from '@smart-ambulance/contracts';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1';
 
@@ -28,7 +28,11 @@ export const useMobileAuthStore = create<MobileAuthState>((set) => ({
   },
 }));
 
-export async function mobileApiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function mobileApiFetch<T>(
+  path: string,
+  init: RequestInit = {},
+  retryOn401 = true,
+): Promise<T> {
   const token = useMobileAuthStore.getState().accessToken;
   const headers = new Headers(init.headers);
   if (init.body && !headers.has('Content-Type')) {
@@ -39,6 +43,25 @@ export async function mobileApiFetch<T>(path: string, init: RequestInit = {}): P
   }
 
   const res = await fetch(`${API_URL}${path}`, { ...init, headers });
+
+  if (res.status === 401 && retryOn401 && !path.startsWith('/auth/')) {
+    const refreshToken = await SecureStore.getItemAsync('sa_refresh_token');
+    if (refreshToken) {
+      const refRes = await fetch(`${API_URL}/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken, clientType: 'mobile' }),
+      });
+      if (refRes.ok) {
+        const refData = (await refRes.json()) as AuthTokenResponse;
+        await useMobileAuthStore
+          .getState()
+          .setSession(refData.user, refData.accessToken, refData.refreshToken);
+        return mobileApiFetch<T>(path, init, false);
+      }
+    }
+  }
+
   const text = await res.text();
   const data = text ? (JSON.parse(text) as Record<string, unknown>) : {};
   if (!res.ok) {
@@ -46,4 +69,3 @@ export async function mobileApiFetch<T>(path: string, init: RequestInit = {}): P
   }
   return data as T;
 }
-

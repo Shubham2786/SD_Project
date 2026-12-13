@@ -43,10 +43,10 @@ export const EMERGENCY_TRANSITIONS: TransitionRule<EmergencyStatus>[] = [
     description: 'Crew explicitly marks arrival at pickup site',
   },
   {
-    from: [EmergencyStatus.DRIVER_ACCEPTED, EmergencyStatus.EN_ROUTE_TO_PATIENT],
+    from: [EmergencyStatus.DRIVER_ACCEPTED, EmergencyStatus.EN_ROUTE_TO_PATIENT, EmergencyStatus.ARRIVED_AT_PICKUP],
     to: EmergencyStatus.QUEUED,
-    allowedActors: [Role.DISPATCHER],
-    description: 'Dispatcher overrides/releases assignment prior to patient pickup',
+    allowedActors: [Role.DISPATCHER, 'SYSTEM'],
+    description: 'Dispatcher or breakdown recovery releases assignment prior to patient pickup',
   },
   {
     from: [EmergencyStatus.ARRIVED_AT_PICKUP],
@@ -115,10 +115,14 @@ export const EMERGENCY_TRANSITIONS: TransitionRule<EmergencyStatus>[] = [
     description: 'Authorized cancellation prior to driver acceptance',
   },
   {
-    from: [EmergencyStatus.DRIVER_ACCEPTED, EmergencyStatus.EN_ROUTE_TO_PATIENT],
+    from: [
+      EmergencyStatus.DRIVER_ACCEPTED,
+      EmergencyStatus.EN_ROUTE_TO_PATIENT,
+      EmergencyStatus.ARRIVED_AT_PICKUP,
+    ],
     to: EmergencyStatus.CANCELLED,
     allowedActors: [Role.DISPATCHER],
-    description: 'Dispatcher-resolved cancellation prior to patient pickup',
+    description: 'Dispatcher-resolved cancellation or patient-not-found closure prior to pickup',
   },
 ];
 

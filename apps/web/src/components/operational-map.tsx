@@ -13,16 +13,28 @@ export interface MapMarker {
   stale?: boolean;
 }
 
-export function OperationalMap({
+export function MapContainer({
   markers,
   center = [12.9716, 77.5946],
+  selectable = false,
+  selectedPin = null,
+  onSelectLocation,
+  ariaLabel = 'Live operational map',
+  heightClass = 'h-80',
 }: {
   markers: MapMarker[];
   center?: [number, number];
+  selectable?: boolean;
+  selectedPin?: { latitude: number; longitude: number } | null;
+  onSelectLocation?: (latitude: number, longitude: number) => void;
+  ariaLabel?: string;
+  heightClass?: string;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerRef = useRef<L.LayerGroup | null>(null);
+  const onSelectRef = useRef(onSelectLocation);
+  onSelectRef.current = onSelectLocation;
 
   useEffect(() => {
     let mounted = true;
@@ -37,6 +49,13 @@ export function OperationalMap({
         })
         .addTo(map);
       const layer = leaflet.layerGroup().addTo(map);
+
+      if (selectable) {
+        map.on('click', (ev: L.LeafletMouseEvent) => {
+          onSelectRef.current?.(Number(ev.latlng.lat.toFixed(6)), Number(ev.latlng.lng.toFixed(6)));
+        });
+      }
+
       mapRef.current = map;
       layerRef.current = layer;
     })();
@@ -47,7 +66,7 @@ export function OperationalMap({
       mapRef.current = null;
       layerRef.current = null;
     };
-  }, []);
+  }, [selectable]);
 
   useEffect(() => {
     void (async () => {
@@ -59,31 +78,53 @@ export function OperationalMap({
       for (const m of markers) {
         const color =
           m.kind === 'EMERGENCY'
-            ? '#dc2626'
+            ? '#B3261E'
             : m.kind === 'HOSPITAL'
-              ? '#059669'
+              ? '#0F766E'
               : m.stale
-                ? '#d97706'
-                : '#2563eb';
+                ? '#8A5A00'
+                : '#1F5FBF';
         leaflet
           .circleMarker([m.latitude, m.longitude], {
-            radius: 8,
+            radius: 9,
             color,
+            weight: 2,
             fillColor: color,
-            fillOpacity: 0.75,
+            fillOpacity: 0.78,
           })
           .bindPopup(`<strong>${m.kind}</strong><br/>${m.label}${m.stale ? ' (STALE GPS)' : ''}`)
           .addTo(layer);
       }
+
+      if (selectedPin) {
+        leaflet
+          .circleMarker([selectedPin.latitude, selectedPin.longitude], {
+            radius: 10,
+            color: '#B3261E',
+            weight: 3,
+            fillColor: '#FFFFFF',
+            fillOpacity: 0.9,
+          })
+          .bindPopup('Selected Pickup Pin')
+          .addTo(layer);
+      }
     })();
-  }, [markers]);
+  }, [markers, selectedPin]);
 
   return (
-    <div
-      ref={containerRef}
-      className="h-80 w-full rounded-md border border-slate-300 bg-slate-100"
-      aria-label="Live operational map"
-    />
+    <div className="space-y-1.5">
+      <div
+        ref={containerRef}
+        className={`${heightClass} w-full rounded-[12px] border border-surface-border bg-surface-app`}
+        aria-label={ariaLabel}
+      />
+      {selectable && (
+        <p className="text-xs text-ink-secondary">
+          Tap or click anywhere on the map to place the exact pickup pin manually.
+        </p>
+      )}
+    </div>
   );
 }
 
+export const OperationalMap = MapContainer;
