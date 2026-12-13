@@ -1,0 +1,521 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  fullName     String   @map("full_name")
+  phone        String?
+  isActive     Boolean  @default(true) @map("is_active")
+  hospitalId   String?  @map("hospital_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  hospital          Hospital?        @relation(fields: [hospitalId], references: [id])
+  roles             RoleAssignment[]
+  refreshSessions   RefreshSession[]
+  patientProfile    PatientProfile?
+  crewAssignments   CrewAssignment[]
+  calledEmergencies Emergency[]      @relation("CallerEmergencies")
+  notifications     Notification[]
+
+  @@map("users")
+}
+
+model RoleAssignment {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  role      String
+  scope     String   @default("DEFAULT")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, role])
+  @@map("role_assignments")
+}
+
+model RefreshSession {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  familyId     String    @map("family_id") @db.Uuid
+  tokenHash    String    @unique @map("token_hash")
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(3)
+  rotatedAt    DateTime? @map("rotated_at") @db.Timestamptz(3)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(3)
+  replacedById String?   @map("replaced_by_id") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, familyId])
+  @@map("refresh_sessions")
+}
+
+model PatientProfile {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @unique @map("user_id") @db.Uuid
+  bloodGroup   String?  @map("blood_group")
+  allergies    String?
+  medicalNotes String?  @map("medical_notes")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  emergencyContacts EmergencyContact[]
+  emergencies       Emergency[]
+
+  @@map("patient_profiles")
+}
+
+model EmergencyContact {
+  id               String   @id @default(uuid()) @db.Uuid
+  patientProfileId String   @map("patient_profile_id") @db.Uuid
+  name             String
+  relationship     String
+  phone            String
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  patientProfile PatientProfile @relation(fields: [patientProfileId], references: [id], onDelete: Cascade)
+
+  @@map("emergency_contacts")
+}
+
+model Ambulance {
+  id                   String    @id @default(uuid()) @db.Uuid
+  callSign             String    @unique @map("call_sign")
+  plateNumber          String    @unique @map("plate_number")
+  status               String    @default("OFFLINE")
+  version              Int       @default(1)
+  baseLatitude         Float     @map("base_latitude")
+  baseLongitude        Float     @map("base_longitude")
+  serviceRadiusKm      Float     @default(30) @map("service_radius_km")
+  lastLatitude         Float?    @map("last_latitude")
+  lastLongitude        Float?    @map("last_longitude")
+  lastAccuracyMeters   Float?    @map("last_accuracy_meters")
+  lastTrackingSession  String?   @map("last_tracking_session")
+  lastSequenceNumber   Int?      @map("last_sequence_number")
+  lastLocationAt       DateTime? @map("last_location_at") @db.Timestamptz(3)
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  capabilities AmbulanceCapability[]
+  crew         CrewAssignment[]
+  locations    AmbulanceLocation[]
+  assignments  AmbulanceAssignment[]
+  trips        Trip[]
+
+  @@index([status])
+  @@map("ambulances")
+}
+
+model AmbulanceCapability {
+  id          String @id @default(uuid()) @db.Uuid
+  ambulanceId String @map("ambulance_id") @db.Uuid
+  capability  String
+
+  ambulance Ambulance @relation(fields: [ambulanceId], references: [id], onDelete: Cascade)
+
+  @@unique([ambulanceId, capability])
+  @@map("ambulance_capabilities")
+}
+
+model CrewAssignment {
+  id          String    @id @default(uuid()) @db.Uuid
+  ambulanceId String    @map("ambulance_id") @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  crewRole    String    @default("DRIVER_PARAMEDIC") @map("crew_role")
+  isReady     Boolean   @default(true) @map("is_ready")
+  startedAt   DateTime  @default(now()) @map("started_at") @db.Timestamptz(3)
+  endedAt     DateTime? @map("ended_at") @db.Timestamptz(3)
+
+  ambulance Ambulance @relation(fields: [ambulanceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([ambulanceId, endedAt])
+  @@map("crew_assignments")
+}
+
+model AmbulanceLocation {
+  id                String   @id @default(uuid()) @db.Uuid
+  ambulanceId       String   @map("ambulance_id") @db.Uuid
+  trackingSessionId String   @map("tracking_session_id")
+  sequenceNumber    Int      @map("sequence_number")
+  latitude          Float
+  longitude         Float
+  accuracyMeters    Float    @map("accuracy_meters")
+  speedKmh          Float?   @map("speed_kmh")
+  headingDegrees    Float?   @map("heading_degrees")
+  deviceTimestamp   DateTime @map("device_timestamp") @db.Timestamptz(3)
+  recordedAt        DateTime @default(now()) @map("recorded_at") @db.Timestamptz(3)
+
+  ambulance Ambulance @relation(fields: [ambulanceId], references: [id], onDelete: Cascade)
+
+  @@index([ambulanceId, recordedAt(sort: Desc)])
+  @@map("ambulance_locations")
+}
+
+model Hospital {
+  id        String   @id @default(uuid()) @db.Uuid
+  code      String   @unique
+  name      String
+  address   String
+  latitude  Float
+  longitude Float
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  staff           User[]
+  facilities      HospitalFacility[]
+  capacities      HospitalCapacity[]
+  recommendations HospitalRecommendation[]
+  reservations    HospitalReservation[]
+
+  @@map("hospitals")
+}
+
+model HospitalFacility {
+  id         String @id @default(uuid()) @db.Uuid
+  hospitalId String @map("hospital_id") @db.Uuid
+  facility   String
+
+  hospital Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+
+  @@unique([hospitalId, facility])
+  @@map("hospital_facilities")
+}
+
+model HospitalCapacity {
+  id                     String   @id @default(uuid()) @db.Uuid
+  hospitalId             String   @map("hospital_id") @db.Uuid
+  resourceType           String   @map("resource_type")
+  totalCapacity          Int      @map("total_capacity")
+  occupiedCapacity       Int      @map("occupied_capacity")
+  reservedCapacity       Int      @map("reserved_capacity")
+  unavailableCapacity    Int      @default(0) @map("unavailable_capacity")
+  version                Int      @default(1)
+  reconciliationConflict Boolean  @default(false) @map("reconciliation_conflict")
+  lastUpdatedAt          DateTime @default(now()) @map("last_updated_at") @db.Timestamptz(3)
+
+  hospital Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+
+  @@unique([hospitalId, resourceType])
+  @@map("hospital_capacities")
+}
+
+model Emergency {
+  id                         String    @id @default(uuid()) @db.Uuid
+  callerId                   String    @map("caller_id") @db.Uuid
+  patientProfileId           String?   @map("patient_profile_id") @db.Uuid
+  emergencyType              String    @map("emergency_type")
+  basePriority               Int       @map("base_priority")
+  status                     String    @default("RECEIVED")
+  version                    Int       @default(1)
+  latitude                   Float
+  longitude                  Float
+  locationAccuracyMeters     Float?    @map("location_accuracy_meters")
+  locationSource             String    @map("location_source")
+  addressOrLandmark          String?   @map("address_or_landmark")
+  description                String?
+  patientNameHint            String?   @map("patient_name_hint")
+  requiredCapabilities       String[]  @default([]) @map("required_capabilities")
+  allocationAttempts         Int       @default(0) @map("allocation_attempts")
+  escalationRequired         Boolean   @default(false) @map("escalation_required")
+  escalationReason           String?   @map("escalation_reason")
+  escalatedAt                DateTime? @map("escalated_at") @db.Timestamptz(3)
+  cancellationRequested      Boolean   @default(false) @map("cancellation_requested")
+  cancellationReason         String?   @map("cancellation_reason")
+  cancellationRequestedAt    DateTime? @map("cancellation_requested_at") @db.Timestamptz(3)
+  noAmbulanceAvailable       Boolean   @default(false) @map("no_ambulance_available")
+  hospitalAckOverdue         Boolean   @default(false) @map("hospital_ack_overdue")
+  connectivityLost           Boolean   @default(false) @map("connectivity_lost")
+  manualCoordinationRequired Boolean   @default(false) @map("manual_coordination_required")
+  suspectedDuplicateOfId     String?   @map("suspected_duplicate_of_id") @db.Uuid
+  createdAt                  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  completedAt                DateTime? @map("completed_at") @db.Timestamptz(3)
+  cancelledAt                DateTime? @map("cancelled_at") @db.Timestamptz(3)
+
+  caller                  User                     @relation("CallerEmergencies", fields: [callerId], references: [id])
+  patientProfile          PatientProfile?          @relation(fields: [patientProfileId], references: [id])
+  stateHistory            EmergencyStateHistory[]
+  assignments             AmbulanceAssignment[]
+  observations            PatientObservation[]
+  hospitalRecommendations HospitalRecommendation[]
+  hospitalReservations    HospitalReservation[]
+  trip                    Trip?
+  trackingTokens          TrackingToken[]
+
+  @@index([status, basePriority(sort: Desc), createdAt(sort: Asc)])
+  @@index([callerId, createdAt(sort: Desc)])
+  @@map("emergencies")
+}
+
+model EmergencyStateHistory {
+  id          String   @id @default(uuid()) @db.Uuid
+  emergencyId String   @map("emergency_id") @db.Uuid
+  fromState   String?  @map("from_state")
+  toState     String   @map("to_state")
+  actorId     String?  @map("actor_id") @db.Uuid
+  actorRole   String   @map("actor_role")
+  reason      String?
+  version     Int
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  emergency Emergency @relation(fields: [emergencyId], references: [id], onDelete: Cascade)
+
+  @@index([emergencyId, createdAt(sort: Asc)])
+  @@map("emergency_state_history")
+}
+
+model AmbulanceAssignment {
+  id          String    @id @default(uuid()) @db.Uuid
+  emergencyId String    @map("emergency_id") @db.Uuid
+  ambulanceId String    @map("ambulance_id") @db.Uuid
+  generation  Int       @default(1)
+  status      String    @default("RESERVED")
+  version     Int       @default(1)
+  etaSeconds  Int?      @map("eta_seconds")
+  etaApprox   Boolean   @default(true) @map("eta_approx")
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
+  acceptedAt  DateTime? @map("accepted_at") @db.Timestamptz(3)
+  releasedAt  DateTime? @map("released_at") @db.Timestamptz(3)
+  reason      String?
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  emergency Emergency @relation(fields: [emergencyId], references: [id], onDelete: Cascade)
+  ambulance Ambulance @relation(fields: [ambulanceId], references: [id])
+  trip      Trip?
+
+  @@index([status, expiresAt])
+  @@map("ambulance_assignments")
+}
+
+model PatientObservation {
+  id                   String   @id @default(uuid()) @db.Uuid
+  emergencyId          String   @map("emergency_id") @db.Uuid
+  recordedByUserId     String   @map("recorded_by_user_id") @db.Uuid
+  patientAgeEstimate   Int?     @map("patient_age_estimate")
+  patientGenderHint    String?  @map("patient_gender_hint")
+  observedSymptoms     String[] @default([]) @map("observed_symptoms")
+  requiredFacilities   String[] @default([]) @map("required_facilities")
+  requiredResourceType String   @default("EMERGENCY_BED") @map("required_resource_type")
+  notes                String?
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  emergency Emergency @relation(fields: [emergencyId], references: [id], onDelete: Cascade)
+
+  @@index([emergencyId, createdAt(sort: Desc)])
+  @@map("patient_observations")
+}
+
+model HospitalRecommendation {
+  id            String   @id @default(uuid()) @db.Uuid
+  emergencyId   String   @map("emergency_id") @db.Uuid
+  hospitalId    String   @map("hospital_id") @db.Uuid
+  strategyName  String   @map("strategy_name")
+  rankOrder     Int      @map("rank_order")
+  score         Float
+  etaSeconds    Int      @map("eta_seconds")
+  etaApprox     Boolean  @default(true) @map("eta_approx")
+  explanation   String
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  emergency Emergency @relation(fields: [emergencyId], references: [id], onDelete: Cascade)
+  hospital  Hospital  @relation(fields: [hospitalId], references: [id])
+
+  @@index([emergencyId, createdAt(sort: Desc)])
+  @@map("hospital_recommendations")
+}
+
+model HospitalReservation {
+  id             String    @id @default(uuid()) @db.Uuid
+  emergencyId    String    @map("emergency_id") @db.Uuid
+  hospitalId     String    @map("hospital_id") @db.Uuid
+  resourceType   String    @map("resource_type")
+  status         String    @default("PENDING_ACKNOWLEDGMENT")
+  version        Int       @default(1)
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(3)
+  confirmedAt    DateTime? @map("confirmed_at") @db.Timestamptz(3)
+  releasedAt     DateTime? @map("released_at") @db.Timestamptz(3)
+  consumedAt     DateTime? @map("consumed_at") @db.Timestamptz(3)
+  reason         String?
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  emergency Emergency @relation(fields: [emergencyId], references: [id], onDelete: Cascade)
+  hospital  Hospital  @relation(fields: [hospitalId], references: [id])
+
+  @@index([status, expiresAt])
+  @@index([hospitalId, status])
+  @@map("hospital_reservations")
+}
+
+model Trip {
+  id                String    @id @default(uuid()) @db.Uuid
+  emergencyId       String    @unique @map("emergency_id") @db.Uuid
+  ambulanceId       String    @map("ambulance_id") @db.Uuid
+  assignmentId      String    @unique @map("assignment_id") @db.Uuid
+  status            String    @default("CREATED")
+  version           Int       @default(1)
+  arrivedPickupAt   DateTime? @map("arrived_pickup_at") @db.Timestamptz(3)
+  pickedUpAt        DateTime? @map("picked_up_at") @db.Timestamptz(3)
+  arrivedHospitalAt DateTime? @map("arrived_hospital_at") @db.Timestamptz(3)
+  handoverAt        DateTime? @map("handover_at") @db.Timestamptz(3)
+  completedAt       DateTime? @map("completed_at") @db.Timestamptz(3)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  emergency  Emergency           @relation(fields: [emergencyId], references: [id], onDelete: Cascade)
+  ambulance  Ambulance           @relation(fields: [ambulanceId], references: [id])
+  assignment AmbulanceAssignment @relation(fields: [assignmentId], references: [id])
+  handover   Handover?
+
+  @@map("trips")
+}
+
+model Handover {
+  id                     String    @id @default(uuid()) @db.Uuid
+  tripId                 String    @unique @map("trip_id") @db.Uuid
+  hospitalStaffUserId    String?   @map("hospital_staff_user_id") @db.Uuid
+  crewUserId             String    @map("crew_user_id") @db.Uuid
+  hospitalAcknowledgedAt DateTime? @map("hospital_acknowledged_at") @db.Timestamptz(3)
+  crewConfirmedAt        DateTime? @map("crew_confirmed_at") @db.Timestamptz(3)
+  dispatcherOverrideBy   String?   @map("dispatcher_override_by") @db.Uuid
+  notes                  String?
+  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+
+  @@map("handovers")
+}
+
+model Notification {
+  id                  String   @id @default(uuid()) @db.Uuid
+  logicalId           String   @unique @map("logical_id")
+  recipientUserId     String?  @map("recipient_user_id") @db.Uuid
+  emergencyId         String?  @map("emergency_id") @db.Uuid
+  channel             String
+  status              String   @default("PENDING")
+  title               String
+  safeBody            String   @map("safe_body")
+  providerMessageId   String?  @map("provider_message_id")
+  attemptCount        Int      @default(0) @map("attempt_count")
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  recipient User?                 @relation(fields: [recipientUserId], references: [id], onDelete: SetNull)
+  attempts  NotificationAttempt[]
+
+  @@index([recipientUserId, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+model NotificationAttempt {
+  id             String   @id @default(uuid()) @db.Uuid
+  notificationId String   @map("notification_id") @db.Uuid
+  attemptNumber  Int      @map("attempt_number")
+  status         String
+  errorMessage   String?  @map("error_message")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@map("notification_attempts")
+}
+
+model TrackingToken {
+  id          String    @id @default(uuid()) @db.Uuid
+  emergencyId String    @map("emergency_id") @db.Uuid
+  createdById String    @map("created_by_id") @db.Uuid
+  tokenHash   String    @unique @map("token_hash")
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  emergency Emergency @relation(fields: [emergencyId], references: [id], onDelete: Cascade)
+
+  @@index([emergencyId])
+  @@map("tracking_tokens")
+}
+
+model IdempotencyRecord {
+  id           String   @id @default(uuid()) @db.Uuid
+  actorId      String   @map("actor_id") @db.Uuid
+  operation    String
+  key          String
+  payloadHash  String   @map("payload_hash")
+  resourceId   String   @map("resource_id") @db.Uuid
+  responseCode Int      @map("response_code")
+  responseBody Json     @map("response_body")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([actorId, operation, key])
+  @@map("idempotency_records")
+}
+
+model AuditEvent {
+  id             String   @id @default(uuid()) @db.Uuid
+  actorId        String?  @map("actor_id") @db.Uuid
+  actorRole      String   @map("actor_role")
+  action         String
+  resourceType   String   @map("resource_type")
+  resourceId     String   @map("resource_id")
+  emergencyId    String?  @map("emergency_id") @db.Uuid
+  correlationId  String   @map("correlation_id")
+  overrideReason String?  @map("override_reason")
+  metadata       Json?
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([emergencyId, createdAt(sort: Asc)])
+  @@index([createdAt(sort: Desc)])
+  @@map("audit_events")
+}
+
+model OutboxEvent {
+  id             String    @id @default(uuid()) @db.Uuid
+  eventType      String    @map("event_type")
+  aggregateType  String    @map("aggregate_type")
+  aggregateId    String    @map("aggregate_id")
+  payload        Json
+  status         String    @default("PENDING")
+  attempts       Int       @default(0)
+  availableAt    DateTime  @default(now()) @map("available_at") @db.Timestamptz(3)
+  claimedBy      String?   @map("claimed_by")
+  claimExpiresAt DateTime? @map("claim_expires_at") @db.Timestamptz(3)
+  publishedAt    DateTime? @map("published_at") @db.Timestamptz(3)
+  lastError      String?   @map("last_error")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([status, availableAt, createdAt])
+  @@map("outbox_events")
+}
+
+model ProcessedEvent {
+  id           String   @id @default(uuid()) @db.Uuid
+  consumerName String   @map("consumer_name")
+  eventId      String   @map("event_id")
+  processedAt  DateTime @default(now()) @map("processed_at") @db.Timestamptz(3)
+
+  @@unique([consumerName, eventId])
+  @@map("processed_events")
+}
+
+model OperationalConfiguration {
+  key         String   @id
+  value       Json
+  description String
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("operational_configurations")
+}
+

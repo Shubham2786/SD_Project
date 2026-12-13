@@ -1,0 +1,34 @@
+{
+  "name": "smart-ambulance",
+  "version": "1.0.0",
+  "private": true,
+  "packageManager": "pnpm@9.15.0",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev --filter=@smart-ambulance/api --filter=@smart-ambulance/worker --filter=@smart-ambulance/web --parallel",
+    "dev:mobile": "pnpm --filter @smart-ambulance/mobile dev",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\"",
+    "db:generate": "pnpm --filter @smart-ambulance/database db:generate",
+    "db:migrate": "pnpm --filter @smart-ambulance/database db:migrate",
+    "db:migrate:deploy": "pnpm --filter @smart-ambulance/database db:migrate:deploy",
+    "db:seed": "tsx scripts/seed/seed.ts",
+    "docs:generate": "tsx scripts/docs/generate-file-index.ts",
+    "docs:verify": "tsx scripts/docs/generate-file-index.ts --verify"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@types/node": "22.10.5",
+    "prettier": "3.4.2",
+    "tsx": "4.19.2",
+    "turbo": "2.3.3",
+    "typescript": "5.7.2"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "esModuleInterop": true,
+    "emitDecoratorMetadata": true,
+    "experimentalDecorators": true,
+    "typeRoots": [
+      "../../apps/api/node_modules/@types",
+      "../../node_modules/@types"
+    ],
+    "types": ["node", "jest"],
+    "paths": {
+      "@smart-ambulance/*": ["../../packages/*/src"],
+      "*": [
+        "../../apps/api/node_modules/*",
+        "../../apps/worker/node_modules/*",
+        "../../apps/web/node_modules/*",
+        "../../node_modules/*"
+      ]
+    }
+  },
+  "include": ["./**/*.ts"]
+}
+

@@ -1,0 +1,23 @@
+FROM node:22-alpine AS base
+WORKDIR /app
+RUN corepack enable
+
+FROM base AS deps
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY packages ./packages
+COPY apps/api/package.json ./apps/api/
+RUN pnpm install --frozen-lockfile --filter @smart-ambulance/api...
+
+FROM deps AS build
+COPY tsconfig.base.json ./
+COPY apps/api ./apps/api
+RUN pnpm --filter @smart-ambulance/database db:generate
+RUN pnpm --filter @smart-ambulance/api... build
+
+FROM node:22-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+COPY --from=build /app ./
+EXPOSE 4000
+CMD ["node", "apps/api/dist/main.js"]
+
